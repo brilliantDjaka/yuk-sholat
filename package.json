@@ -1,0 +1,22 @@
+{
+  "name": "yuk-sholat",
+  "version": "1.0.0",
+  "description": "Prayer times GNOME Shell extension (TypeScript, GNOME 45+).",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bundle": "node bundle.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@girs/gjs": "4.1.0",
+    "@girs/gnome-shell": "50.0.4",
+    "@girs/adw-1": "4.1.0",
+    "@girs/gtk-4.0": "4.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

@@ -1,0 +1,10 @@
+# Build artifacts
+/build/
+/dist/
+/node_modules/
+
+# Devbox
+/.devbox/
+
+# Logs
+*.log

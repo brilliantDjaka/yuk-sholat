@@ -1,0 +1,10 @@
+{
+  "uuid": "yuk-sholat@brilliantDjaka",
+  "name": "Yuk Sholat",
+  "description": "Prayer times (jadwal sholat) indicator for GNOME Shell, powered by the myquran.com API.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "",
+  "version": 1,
+  "session-modes": ["user"],
+  "gettext-domain": "yuk-sholat"
+}

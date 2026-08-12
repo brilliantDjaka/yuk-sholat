@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/main/schema.json",
+  "packages": {
+    "gjs":                        "1.88.0",
+    "meson":                      "1.10.2",
+    "ninja":                      "1.13.1",
+    "gobject-introspection":      "1.86.0",
+    "gtk4":                       "latest",
+    "libadwaita":                 "latest",
+    "gettext":                    "latest",
+    "pkg-config":                 "latest",
+    "esbuild":                    "latest",
+    "typescript":                 "5.9.3",
+    "typescript-language-server": "latest",
+    "nodejs":                     "latest",
+    "glib": {
+      "version": "latest",
+      "outputs": ["bin", "dev"]
+    }
+  },
+  "shell": {
+    "init": "echo 'yuk-sholat dev env ready (GNOME 50 host)'",
+    "scripts": {
+      "bundle":  "node bundle.mjs",
+      "build":   "node bundle.mjs && meson setup --reconfigure -Dprefix=$HOME/.local build && ninja -C build",
+      "install": "ninja -C build && meson install -C build",
+      "reload":  "gnome-extensions disable yuk-sholat@brilliantDjaka || true; gnome-extensions enable yuk-sholat@brilliantDjaka",
+      "tsc":     "tsc --noEmit -p tsconfig.json",
+      "lint":    "gjs-lint src/ || true"
+    }
+  }
+}
