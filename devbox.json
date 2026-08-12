@@ -24,7 +24,7 @@
       "bundle":  "node bundle.mjs",
       "build":   "node bundle.mjs && meson setup --reconfigure -Dprefix=$HOME/.local build && ninja -C build",
       "install": "ninja -C build && meson install -C build",
-      "reload":  "gnome-extensions disable yuk-sholat@brilliantDjaka || true; gnome-extensions enable yuk-sholat@brilliantDjaka",
+      "reload":  "gnome-extensions disable yuk-sholat@brilliantdjaka.my.id || true; gnome-extensions enable yuk-sholat@brilliantdjaka.my.id",
       "tsc":     "tsc --noEmit -p tsconfig.json",
       "lint":    "gjs-lint src/ || true"
     }

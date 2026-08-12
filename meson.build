@@ -7,7 +7,7 @@ project(
   default_options: ['warning_level=2'],
 )
 
-uuid = 'yuk-sholat@brilliantDjaka'
+uuid = 'yuk-sholat@brilliantdjaka.my.id'
 
 # Install to the per-user GNOME Shell extensions directory, relative to the
 # configured install prefix. For local dev, `meson setup -Dprefix=$HOME/.local`
