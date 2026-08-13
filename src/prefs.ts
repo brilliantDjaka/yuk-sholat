@@ -41,7 +41,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
 
     const chooseButton = Gtk.Button.new_with_label(_('Choose…'));
     chooseButton.set_valign(Gtk.Align.CENTER);
-    chooseButton.connect('clicked', () => this._openCityDialog(window));
+    chooseButton.connect('clicked', () => this._openCityDialog(window, cityRow));
     cityRow.add_suffix(chooseButton);
     cityRow.set_activatable_widget(chooseButton);
 
@@ -62,7 +62,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     return Promise.resolve();
   }
 
-  private _openCityDialog(parent: Gtk.Window): void {
+  private _openCityDialog(parent: Gtk.Window, cityRow: Adw.ActionRow): void {
     const dialog = new Adw.PreferencesWindow({
       title: _('Choose City'),
       transient_for: parent,
@@ -105,7 +105,8 @@ export default class YukSholatPreferences extends ExtensionPreferences {
       const city = this._resultCity.get(row);
       if (city) {
         this._saveCity(city);
-        this._clearResults(resultsList, statusRow, _('City saved: ') + city.lokasi);
+        cityRow.subtitle = city.lokasi;
+        dialog.close();
       }
     });
 
@@ -190,7 +191,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
         title: city.lokasi,
         subtitle: city.id,
       });
-      row.set_cursor_from_name ? row.set_cursor_from_name('pointer') : undefined;
+      row.activatable = true;
       this._resultCity.set(row, city);
       resultsList.append(row);
     }
