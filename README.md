@@ -14,10 +14,11 @@
 - **GNOME 45 → 50** support
 
 ## 📸 Screenshots
+<img width="1181" height="462" alt="Screenshot From 2026-08-14 05-04-45" src="https://github.com/user-attachments/assets/1e91d957-ccb3-4b1a-b770-31776a904843" />
+<img width="761" height="635" alt="Screenshot From 2026-08-14 05-05-01" src="https://github.com/user-attachments/assets/74f31039-5f5b-43ac-b958-07c7ca037ace" />
 
-| Panel countdown | Dropdown with today's schedule |
-| --------------- | ------------------------------ |
-| *Screenshot coming soon* | *Screenshot coming soon* |
+
+
 
 ## 🛠️ Installation
 
