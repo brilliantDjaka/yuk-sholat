@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>yuk-sholat — Codebase Explainer</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-card: #f6f8fa;
+    --bg-card-hover: #eef1f4;
+    --border: #d0d7de;
+    --border-bright: #0969da;
+    --text: #1f2328;
+    --text-dim: #59636e;
+    --text-faint: #818b96;
+    --accent: #0969da;
+    --accent-2: #bc4c00;
+    --accent-3: #1a7f37;
+    --accent-4: #8250df;
+    --accent-5: #bc4c00;
+    --shadow: 0 8px 24px rgba(0,0,0,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  code, pre, .mono { font-family: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace; }
+
+  /* ---------- HERO ---------- */
+  .hero {
+    position: relative;
+    padding: 7rem 2rem 5rem;
+    text-align: center;
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 0%, rgba(9,105,218,0.10), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 80% 30%, rgba(188,76,0,0.06), transparent 60%);
+  }
+  .hero::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(9,105,218,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(9,105,218,0.05) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent 75%);
+  }
+  .hero-inner { position: relative; max-width: 900px; margin: 0 auto; }
+  .hero .pill {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    background: rgba(255,255,255,0.7);
+    backdrop-filter: blur(8px);
+    margin-bottom: 1.5rem;
+  }
+  .hero .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-3); box-shadow: 0 0 8px rgba(26,127,55,0.5); }
+  .hero h1 {
+    font-size: clamp(2.8rem, 6vw, 4.5rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    margin-bottom: 1rem;
+    background: linear-gradient(135deg, #1f2328 0%, #0969da 50%, #1a7f37 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero .subtitle {
+    font-size: 1.2rem;
+    color: var(--text-dim);
+    max-width: 640px;
+    margin: 0 auto 2rem;
+  }
+  .hero .meta-row {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem;
+    margin-top: 1.5rem;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    background: var(--bg-card);
+  }
+  .badge .k { color: var(--text-faint); }
+  .badge .v { color: var(--text); font-weight: 600; }
+
+  /* ---------- LAYOUT ---------- */
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 2rem; }
+  main { padding: 4rem 0; }
+
+  .toc {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(255,255,255,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0.8rem 2rem;
+  }
+  .toc-inner { max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .toc a {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    text-decoration: none;
+    padding: 0.3rem 0.7rem;
+    border-radius: 6px;
+    transition: all 0.15s;
+  }
+  .toc a:hover { color: var(--accent); background: rgba(9,105,218,0.08); }
+
+  section { margin-bottom: 5rem; scroll-margin-top: 60px; }
+  .section-head { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1.5rem; }
+  .section-num {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.85rem;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 0.15rem 0.5rem;
+    font-weight: 600;
+  }
+  h2 {
+    font-size: 1.9rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin: 1.5rem 0 0.8rem;
+    color: var(--text);
+  }
+  p { margin-bottom: 1rem; color: var(--text-dim); }
+  p strong { color: var(--text); }
+  ul, ol { margin: 0 0 1rem 1.2rem; color: var(--text-dim); }
+  li { margin-bottom: 0.4rem; }
+  li strong { color: var(--text); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ---------- CARDS ---------- */
+  .grid { display: grid; gap: 1.2rem; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    transition: all 0.2s;
+  }
+  .card:hover { border-color: var(--border-bright); background: var(--bg-card-hover); }
+  .card .icon {
+    width: 38px; height: 38px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem;
+    margin-bottom: 0.8rem;
+  }
+  .card h4 { font-size: 1.05rem; font-weight: 600; margin-bottom: 0.4rem; }
+  .card p { font-size: 0.9rem; margin: 0; }
+
+  /* ---------- CODE ---------- */
+  pre {
+    background: #f6f8fa;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.4rem;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    margin: 1rem 0;
+  }
+  pre code { color: #1f2328; }
+  :not(pre) > code {
+    background: rgba(175,184,193,0.2);
+    padding: 0.15em 0.4em;
+    border-radius: 5px;
+    font-size: 0.85em;
+    color: var(--accent-3);
+  }
+  .tok-kw { color: #cf222e; }
+  .tok-str { color: #0a3069; }
+  .tok-fn { color: #8250df; }
+  .tok-com { color: #6e7781; font-style: italic; }
+  .tok-type { color: #1a7f37; }
+  .tok-num { color: #bc4c00; }
+  .tok-dim { color: #59636e; }
+
+  /* ---------- FILE TREE ---------- */
+  .tree {
+    background: #f6f8fa;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.4rem 1.6rem;
+    font-size: 0.85rem;
+    line-height: 1.8;
+    overflow-x: auto;
+    white-space: pre;
+    font-family: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace;
+  }
+  .tree .dir { color: var(--accent); font-weight: 600; }
+  .tree .file { color: var(--text); }
+  .tree .desc { color: var(--text-faint); }
+  .tree .hl { color: var(--accent-3); }
+
+  /* ---------- FLOW DIAGRAM ---------- */
+  .flow {
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 0;
+    margin: 2rem 0;
+  }
+  .flow-node {
+    flex: 1 1 160px;
+    min-width: 150px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    text-align: center;
+    position: relative;
+  }
+  .flow-node .ntype {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-faint); margin-bottom: 0.3rem;
+  }
+  .flow-node .nname { font-weight: 600; font-size: 0.95rem; }
+  .flow-node .ndesc { font-size: 0.78rem; color: var(--text-dim); margin-top: 0.3rem; }
+  .flow-arrow {
+    display: flex; align-items: center; justify-content: center;
+    padding: 0 0.5rem;
+    color: var(--accent);
+    font-size: 1.4rem;
+    font-weight: 300;
+  }
+  @media (max-width: 768px) {
+    .flow { flex-direction: column; }
+    .flow-arrow { transform: rotate(90deg); padding: 0.5rem 0; }
+  }
+
+  /* ---------- LAYER DIAGRAM ---------- */
+  .layer-stack { display: flex; flex-direction: column; gap: 0; margin: 2rem 0; }
+  .layer {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    position: relative;
+  }
+  .layer + .layer { margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
+  .layer + .layer { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .layer + .layer { margin-top: 0.6rem; }
+  .layer .ltag {
+    position: absolute; top: -0.6rem; left: 1.2rem;
+    font-family: monospace; font-size: 0.7rem;
+    background: var(--bg); padding: 0 0.5rem;
+    color: var(--text-faint);
+  }
+  .layer h4 { font-size: 1rem; margin-bottom: 0.3rem; }
+  .layer p { font-size: 0.85rem; margin: 0; }
+  .layer.l1 { border-color: var(--accent-2); }
+  .layer.l1 .ltag { color: var(--accent-2); }
+  .layer.l2 { border-color: var(--accent); }
+  .layer.l2 .ltag { color: var(--accent); }
+  .layer.l3 { border-color: var(--accent-3); }
+  .layer.l3 .ltag { color: var(--accent-3); }
+  .layer.l4 { border-color: var(--accent-4); }
+  .layer.l4 .ltag { color: var(--accent-4); }
+
+  /* ---------- TABLE ---------- */
+  .table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 0.7rem 1rem; border-bottom: 1px solid var(--border); }
+  th { background: var(--bg-card); color: var(--text); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  td { color: var(--text-dim); }
+  td code { font-size: 0.82em; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(9,105,218,0.04); }
+
+  /* ---------- CALLOUT ---------- */
+  .callout {
+    border-left: 3px solid var(--accent-5);
+    background: rgba(188,76,0,0.06);
+    padding: 1rem 1.2rem;
+    border-radius: 0 8px 8px 0;
+    margin: 1.5rem 0;
+  }
+  .callout .ctitle { color: var(--accent-5); font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem; }
+  .callout p { margin: 0; font-size: 0.9rem; color: var(--text-dim); }
+  .callout.danger { border-color: #cf222e; background: rgba(207,34,46,0.06); }
+  .callout.danger .ctitle { color: #cf222e; }
+  .callout.tip { border-color: var(--accent-3); background: rgba(26,127,55,0.06); }
+  .callout.tip .ctitle { color: var(--accent-3); }
+
+  /* ---------- TIMELINE ---------- */
+  .timeline { position: relative; padding-left: 2rem; margin: 1.5rem 0; }
+  .timeline::before { content: ""; position: absolute; left: 0.5rem; top: 0; bottom: 0; width: 2px; background: var(--border); }
+  .tl-item { position: relative; margin-bottom: 1.5rem; }
+  .tl-item::before {
+    content: ""; position: absolute; left: -1.6rem; top: 0.4rem;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--bg); border: 2px solid var(--accent);
+  }
+  .tl-item .tl-title { font-weight: 600; font-size: 0.95rem; }
+  .tl-item .tl-desc { font-size: 0.85rem; color: var(--text-dim); margin-top: 0.2rem; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 3rem 2rem;
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 0.85rem;
+  }
+  footer a { color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<!-- ==================== HERO ==================== -->
+<header class="hero">
+  <div class="hero-inner">
+    <div class="pill"><span class="dot"></span> GNOME Shell Extension · TypeScript · GNOME 45–50</div>
+    <h1>yuk-sholat</h1>
+    <p class="subtitle">
+      A prayer-times (jadwal sholat) indicator for the GNOME Shell top panel,
+      powered by the <strong style="color:var(--text)">myquran.com</strong> API.
+      Built with TypeScript, bundled with esbuild, installed with Meson, and
+      fully unit-tested in Node — without ever spinning up GNOME.
+    </p>
+    <div class="meta-row">
+      <span class="badge"><span class="k">uuid</span><span class="v">yuk-sholat@brilliantdjaka.my.id</span></span>
+      <span class="badge"><span class="k">version</span><span class="v">1</span></span>
+      <span class="badge"><span class="k">license</span><span class="v">GPL-3.0-or-later</span></span>
+      <span class="badge"><span class="k">lang</span><span class="v">TypeScript (ESM)</span></span>
+      <span class="badge"><span class="k">target</span><span class="v">GJS · GNOME Shell 50</span></span>
+    </div>
+  </div>
+</header>
+
+<!-- ==================== TOC ==================== -->
+<nav class="toc">
+  <div class="toc-inner">
+    <a href="#overview">01 · Overview</a>
+    <a href="#layout">02 · File Layout</a>
+    <a href="#architecture">03 · Architecture</a>
+    <a href="#api">04 · API Client</a>
+    <a href="#extension">05 · Extension Runtime</a>
+    <a href="#prefs">06 · Preferences UI</a>
+    <a href="#build">07 · Build Pipeline</a>
+    <a href="#tests">08 · Tests</a>
+    <a href="#deps">09 · Dependencies</a>
+    <a href="#gotchas">10 · Gotchas</a>
+    <a href="#commands">11 · Commands</a>
+  </div>
+</nav>
+
+<div class="container">
+<main>
+
+<!-- ==================== 01 OVERVIEW ==================== -->
+<section id="overview">
+  <div class="section-head">
+    <span class="section-num">01</span>
+    <h2>What is this?</h2>
+  </div>
+  <p>
+    <strong>yuk-sholat</strong> is a GNOME Shell extension that adds a small
+    indicator to the top panel showing a countdown to the next prayer time.
+    Clicking it opens a dropdown menu listing all seven daily prayer times
+    (Imsak, Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha) for the user's selected
+    city. The user picks a city in the preferences window via a searchable
+    dialog backed by the myquran.com API.
+  </p>
+
+  <div class="grid grid-3">
+    <div class="card">
+      <div class="icon" style="background:rgba(88,166,255,0.12);color:var(--accent);">⏱</div>
+      <h4>Live countdown</h4>
+      <p>The panel label shows the next prayer and a live "time remaining" countdown, refreshed every 60 seconds.</p>
+    </div>
+    <div class="card">
+      <div class="icon" style="background:rgba(247,129,102,0.12);color:var(--accent-2);">🕌</div>
+      <h4>Indonesian cities</h4>
+      <p>City data comes from the myquran.com v3 API — all Indonesian kabupaten/kota sourced from Kemenag RI.</p>
+    </div>
+    <div class="card">
+      <div class="icon" style="background:rgba(126,231,135,0.12);color:var(--accent-3);">🧪</div>
+      <h4>Testable design</h4>
+      <p>The API client is pure TypeScript with an injectable HTTP backend, so it runs under Node without GJS.</p>
+    </div>
+  </div>
+
+  <div class="callout tip">
+    <div class="ctitle">Key insight</div>
+    <p>The codebase is deliberately split into a <strong>pure-TS core</strong> (<code>src/api/sholat.ts</code>) and a <strong>GJS-only shell</strong> (everything importing <code>gi://</code>). This is what makes the whole thing testable in plain Node.</p>
+  </div>
+</section>
+
+<!-- ==================== 02 LAYOUT ==================== -->
+<section id="layout">
+  <div class="section-head">
+    <span class="section-num">02</span>
+    <h2>File Layout</h2>
+  </div>
+  <p>The repository is organized to keep GNOME-specific code, pure logic, build config, and tests cleanly separated:</p>
+
+  <div class="tree">
+<span class="dir">yuk-sholat/</span>
+├── <span class="dir">src/</span>                          <span class="desc">TypeScript sources (the actual extension)</span>
+│   ├── <span class="file">extension.ts</span>                <span class="desc">Panel indicator + menu + refresh loop (GNOME runtime)</span>
+│   ├── <span class="file">prefs.ts</span>                    <span class="desc">Preferences window — city search dialog (GNOME runtime)</span>
+│   └── <span class="dir">api/</span>
+│       ├── <span class="hl">sholat.ts</span>               <span class="desc">Pure-TS API client + types + SholatError (no gi:// imports)</span>
+│       └── <span class="file">soup-backend.ts</span>         <span class="desc">libsoup 3 HttpBackend — runtime only (imports gi://Soup)</span>
+│
+├── <span class="dir">dist/</span>                          <span class="desc">esbuild output (extension.js, prefs.js) — installed by meson</span>
+├── <span class="dir">schemas/</span>                       <span class="desc">GSettings schema XML + compiled gschemas.compiled</span>
+│   └── <span class="file">org.gnome.shell.extensions.yuk-sholat.gschema.xml</span>
+│
+├── <span class="dir">test/</span>                          <span class="desc">Node 26 built-in test runner (no test framework dep)</span>
+│   ├── <span class="dir">lib/</span>
+│   │   └── <span class="file">http.ts</span>                <span class="desc">MockHttpBackend (unit) + FetchHttpBackend (integration)</span>
+│   ├── <span class="dir">unit/</span>
+│   │   └── <span class="file">sholat-client.test.ts</span>  <span class="desc">Isolated unit tests — no network, no GJS</span>
+│   ├── <span class="dir">integration/</span>
+│   │   └── <span class="file">sholat-api.test.ts</span>     <span class="desc">Live API tests (auto-skip when offline)</span>
+│   ├── <span class="file">register.mjs</span>               <span class="desc">ESM loader hook registration (.js → .ts rewrite)</span>
+│   ├── <span class="file">loader.mjs</span>                 <span class="desc">resolve hook: rewrites .js specifiers to .ts</span>
+│   └── <span class="file">tsconfig.json</span>              <span class="desc">Separate tsconfig for tests (includes @types/node)</span>
+│
+├── <span class="dir">docs/</span>
+│   └── <span class="file">sholat-api.md</span>              <span class="desc">API reference for myquran.com v3</span>
+├── <span class="dir">build/</span>                         <span class="desc">Meson build directory (Ninja artifacts)</span>
+│
+├── <span class="file">metadata.json</span>                 <span class="desc">GNOME Shell extension metadata (uuid, shell-version)</span>
+├── <span class="file">meson.build</span>                   <span class="desc">Install rules → ~/.local/share/gnome-shell/extensions/&lt;uuid&gt;/</span>
+├── <span class="file">bundle.mjs</span>                    <span class="desc">esbuild config (bundles src/* → dist/*, ESM for GJS)</span>
+├── <span class="file">tsconfig.json</span>                 <span class="desc">Production tsconfig (strict, NodeNext, noEmit)</span>
+├── <span class="file">globals.d.ts</span>                 <span class="desc">Ambient module declarations for gi:// and resource:// imports</span>
+├── <span class="file">devbox.json</span>                   <span class="desc">Reproducible toolchain (gjs, meson, ninja, node, esbuild, …)</span>
+├── <span class="file">package.json</span>                  <span class="desc">npm scripts + devDependencies (@girs/*, esbuild, typescript)</span>
+└── <span class="file">AGENTS.md</span>                    <span class="desc">Living doc: build, reload, debug recipes, gotchas</span>
+  </div>
+</section>
+
+<!-- ==================== 03 ARCHITECTURE ==================== -->
+<section id="architecture">
+  <div class="section-head">
+    <span class="section-num">03</span>
+    <h2>How it works — Architecture</h2>
+  </div>
+  <p>
+    The extension runs in <strong>two separate GJS processes</strong>: the
+    GNOME Shell process (the panel indicator) and the preferences process
+    (a standalone <code>gjs</code> instance). Both share the same API client
+    and HTTP backend, but never talk to each other directly — they communicate
+    through GSettings.
+  </p>
+
+  <h3>Layer diagram</h3>
+  <div class="layer-stack">
+    <div class="layer l1">
+      <span class="ltag">LAYER 1 · GNOME Shell UI</span>
+      <h4>extension.ts &nbsp;+&nbsp; prefs.ts</h4>
+      <p>Panel indicator, dropdown menu, countdown timer, city-search dialog. Imports <code>gi://St</code>, <code>gi://Gtk</code>, <code>gi://Adw</code>, GNOME Shell UI modules. Runs inside gnome-shell / a separate gjs process.</p>
+    </div>
+    <div class="layer l2">
+      <span class="ltag">LAYER 2 · HTTP transport (runtime)</span>
+      <h4>soup-backend.ts</h4>
+      <p>Implements <code>HttpBackend</code> using libsoup 3 (<code>gi://Soup</code>). Only imported by Layer 1 at runtime — never by tests.</p>
+    </div>
+    <div class="layer l3">
+      <span class="ltag">LAYER 3 · Pure logic (shared)</span>
+      <h4>api/sholat.ts</h4>
+      <p>The <code>SholatClient</code> class, all TypeScript types (<code>JadwalData</code>, <code>Location</code>, …), URL building, status-code handling, JSON parsing, and <code>SholatError</code>. Zero <code>gi://</code> imports — runs under Node.</p>
+    </div>
+    <div class="layer l4">
+      <span class="ltag">LAYER 4 · Test backends</span>
+      <h4>test/lib/http.ts</h4>
+      <p><code>MockHttpBackend</code> (canned responses, no network) for unit tests. <code>FetchHttpBackend</code> (Node's <code>fetch</code>) for integration tests. Both implement the same <code>HttpBackend</code> interface.</p>
+    </div>
+  </div>
+
+  <h3>Runtime data flow</h3>
+  <div class="flow">
+    <div class="flow-node">
+      <div class="ntype">GSettings</div>
+      <div class="nname">city-id</div>
+      <div class="ndesc">user's selected city</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">extension.ts</div>
+      <div class="nname">_refresh()</div>
+      <div class="ndesc">every 60s or on city change</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">SholatClient</div>
+      <div class="nname">getJadwalToday()</div>
+      <div class="ndesc">builds URL, calls backend</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">SoupHttpBackend</div>
+      <div class="nname">libsoup 3 GET</div>
+      <div class="ndesc">async HTTP to myquran.com</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">myquran.com</div>
+      <div class="nname">/v3/sholat/…</div>
+      <div class="ndesc">JSON response</div>
+    </div>
+  </div>
+  <p style="text-align:center; color:var(--text-faint); font-size:0.85rem; margin-top:-0.5rem;">
+    Response flows back: JSON → SholatClient parses → extension.ts computes next prayer + countdown → updates St.Label
+  </p>
+
+  <h3>Preferences flow</h3>
+  <div class="flow">
+    <div class="flow-node">
+      <div class="ntype">prefs.ts</div>
+      <div class="nname">City dialog</div>
+      <div class="ndesc">Adw.EntryRow search</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">SholatClient</div>
+      <div class="nname">findCities(keyword)</div>
+      <div class="ndesc">/sholat/kabkota/cari/…</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">Gtk.ListBox</div>
+      <div class="nname">Results</div>
+      <div class="ndesc">user taps a row</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">GSettings</div>
+      <div class="nname">city-id + city-name</div>
+      <div class="ndesc">persisted; extension watches</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 04 API ==================== -->
+<section id="api">
+  <div class="section-head">
+    <span class="section-num">04</span>
+    <h2>The API Client — <code>src/api/sholat.ts</code></h2>
+  </div>
+  <p>
+    This is the heart of the codebase's testability. It's a single file with
+    no <code>gi://</code> imports — just TypeScript, <code>JSON.parse</code>,
+    and an injected <code>HttpBackend</code>. The key design:
+  </p>
+
+  <pre><code><span class="tok-com">// The pluggable transport interface</span>
+<span class="tok-kw">export interface</span> <span class="tok-type">HttpBackend</span> {
+  <span class="tok-fn">get</span>(url: <span class="tok-kw">string</span>): <span class="tok-type">Promise</span>&lt;<span class="tok-type">HttpResponse</span>&gt;;
+}
+
+<span class="tok-com">// The client takes any backend in its constructor</span>
+<span class="tok-kw">export class</span> <span class="tok-type">SholatClient</span> {
+  <span class="tok-fn">constructor</span>(http: <span class="tok-type">HttpBackend</span>) { <span class="tok-kw">this</span>._http = http; }
+
+  <span class="tok-kw">async</span> <span class="tok-fn">getJadwalToday</span>(id: <span class="tok-kw">string</span>): <span class="tok-type">Promise</span>&lt;<span class="tok-type">JadwalData</span>&gt; {
+    <span class="tok-kw">const</span> url = <span class="tok-str">`https://api.myquran.com/v3/sholat/jadwal/${id}/today`</span>;
+    <span class="tok-kw">const</span> body = <span class="tok-kw">await</span> <span class="tok-fn">httpGetJson</span>(<span class="tok-kw">this</span>._http, url);
+    <span class="tok-kw">return</span> <span class="tok-fn">assertStatus</span>(body);
+  }
+  <span class="tok-com">// …getInfo, findCities, getAllCities</span>
+}</code></pre>
+
+  <h3>Endpoints used</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Method</th><th>Client method</th><th>Endpoint</th><th>Returns</th></tr></thead>
+      <tbody>
+        <tr><td>GET</td><td><code>getInfo()</code></td><td><code>/sholat</code></td><td>API metadata (name, source, last_update)</td></tr>
+        <tr><td>GET</td><td><code>getAllCities()</code></td><td><code>/sholat/kabkota/semua</code></td><td>All Indonesian cities (id + lokasi)</td></tr>
+        <tr><td>GET</td><td><code>findCities(keyword)</code></td><td><code>/sholat/kabkota/cari/{keyword}</code></td><td>Cities matching the keyword</td></tr>
+        <tr><td>GET</td><td><code>getJadwalToday(id)</code></td><td><code>/sholat/jadwal/{id}/today</code></td><td>Today's prayer schedule (keyed by YYYY-MM-DD)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Error handling</h3>
+  <p>The client has two layers of error checking:</p>
+  <ul>
+    <li><strong>HTTP-level</strong> — non-200 status or unparseable JSON throws a <code>SholatError</code> with the HTTP status code (0 for connection failures).</li>
+    <li><strong>API-level</strong> — a 200 response with <code>status: false</code> in the JSON body throws a plain <code>Error</code> with the API's message (e.g. "Data tidak ditemukan.").</li>
+  </ul>
+  <p>The extension uses <code>SholatError.status</code> to decide whether to retry: status <code>&lt; 400</code> (network blip) triggers a 3-second retry; <code>≥ 400</code> (bad request / not found) shows an error and stops.</p>
+
+  <h3>Response types</h3>
+  <pre><code><span class="tok-kw">export interface</span> <span class="tok-type">JadwalEntry</span> {
+  tanggal: <span class="tok-kw">string</span>;  <span class="tok-com">// "Kamis, 13/08/2026"</span>
+  imsak:   <span class="tok-kw">string</span>;  <span class="tok-com">// "04:13"</span>
+  subuh:   <span class="tok-kw">string</span>;  terbit: <span class="tok-kw">string</span>;  dhuha: <span class="tok-kw">string</span>;
+  dzuhur:  <span class="tok-kw">string</span>;  ashar:  <span class="tok-kw">string</span>;  maghrib: <span class="tok-kw">string</span>;  isya: <span class="tok-kw">string</span>;
+}
+
+<span class="tok-kw">export interface</span> <span class="tok-type">JadwalData</span> {
+  id: <span class="tok-kw">string</span>;  kabko: <span class="tok-kw">string</span>;  prov: <span class="tok-kw">string</span>;
+  jadwal: <span class="tok-type">Record</span>&lt;<span class="tok-kw">string</span>, <span class="tok-type">JadwalEntry</span>&gt;;  <span class="tok-com">// keyed by "YYYY-MM-DD"</span>
+}</code></pre>
+</section>
+
+<!-- ==================== 05 EXTENSION ==================== -->
+<section id="extension">
+  <div class="section-head">
+    <span class="section-num">05</span>
+    <h2>Extension Runtime — <code>src/extension.ts</code></h2>
+  </div>
+  <p>
+    The <code>YukSholatExtension</code> class extends GNOME Shell's
+    <code>Extension</code> base class. GNOME calls <code>enable()</code> when
+    the user activates the extension and <code>disable()</code> when they
+    turn it off or log out.
+  </p>
+
+  <h3>Lifecycle</h3>
+  <div class="timeline">
+    <div class="tl-item">
+      <div class="tl-title">enable()</div>
+      <div class="tl-desc">Creates a <code>PanelMenu.Button</code> with an <code>St.Label</code>, adds it to the right side of the top panel, builds the dropdown menu (header + 7 prayer rows + Settings), loads GSettings, and kicks off the first refresh + a 60-second interval timer.</div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-title">_refresh() — every 60s</div>
+      <div class="tl-desc">Reads <code>city-id</code> from GSettings. If no city: shows "No city selected". If cached jadwal is still valid for today: just recomputes the countdown. Otherwise: fetches <code>getJadwalToday()</code>, caches it, and updates the display.</div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-title">_updateDisplay()</div>
+      <div class="tl-desc">Parses each prayer time string ("04:23") into a <code>GLib.DateTime</code>, finds the next upcoming prayer (within a −60s grace window), formats a countdown ("02:14" or "14"), and updates the panel label + menu rows.</div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-title">_scheduleRetry()</div>
+      <div class="tl-desc">On a retryable error (network/DNS), schedules another refresh in 3 seconds. Non-retryable errors (404, etc.) just show "Error" in the menu header.</div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-title">disable()</div>
+      <div class="tl-desc">Removes all GLib timeout sources, disconnects the GSettings signal, destroys the indicator, and nulls out all references (GNOME requires this to avoid leaks).</div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <div class="ctitle">Prayer order</div>
+    <p>The extension displays 7 of the 9 API fields: <strong>Imsak → Fajr (Subuh) → Sunrise (Terbit) → Dhuhr (Dzuhur) → Asr (Ashar) → Maghrib → Isha (Isya)</strong>. <code>dhuha</code> is fetched but not shown in the menu.</p>
+  </div>
+</section>
+
+<!-- ==================== 06 PREFS ==================== -->
+<section id="prefs">
+  <div class="section-head">
+    <span class="section-num">06</span>
+    <h2>Preferences UI — <code>src/prefs.ts</code></h2>
+  </div>
+  <p>
+    Runs in a <strong>separate GJS process</strong> (not inside gnome-shell).
+    Uses libadwaita (<code>gi://Adw</code>) and GTK 4 (<code>gi://Gtk</code>)
+    to build a modern GNOME preferences window.
+  </p>
+
+  <h3>Structure</h3>
+  <ul>
+    <li><strong>Main page</strong> — a single "Location" group with an <code>Adw.ActionRow</code> showing the currently selected city and a "Choose…" button.</li>
+    <li><strong>City dialog</strong> — a modal <code>Adw.PreferencesWindow</code> with:
+      <ul>
+        <li>An <code>Adw.EntryRow</code> search field (debounced via <code>GLib.timeout_add</code>)</li>
+        <li>A <code>Gtk.ListBox</code> of results (capped at 50 rows)</li>
+        <li>A status row showing "Searching…", "No cities found.", or "N result(s)"</li>
+      </ul>
+    </li>
+  </ul>
+
+  <p>When the user taps a result row, <code>_saveCity()</code> writes <code>city-id</code> and <code>city-name</code> to GSettings. The extension process watches <code>changed::city-id</code> and immediately refreshes.</p>
+</section>
+
+<!-- ==================== 07 BUILD ==================== -->
+<section id="build">
+  <div class="section-head">
+    <span class="section-num">07</span>
+    <h2>Build Pipeline</h2>
+  </div>
+  <p>The build has three stages, each with a distinct tool:</p>
+
+  <div class="grid grid-3">
+    <div class="card">
+      <div class="icon" style="background:rgba(255,166,87,0.12);color:var(--accent-5);">📦</div>
+      <h4>1. Bundle (esbuild)</h4>
+      <p><code>node bundle.mjs</code> — bundles <code>src/extension.ts</code> and <code>src/prefs.ts</code> into <code>dist/extension.js</code> and <code>dist/prefs.js</code> as ESM (<code>es2022</code> target). All <code>gi://</code> and <code>resource://</code> imports are marked external (resolved by GJS at runtime).</p>
+    </div>
+    <div class="card">
+      <div class="icon" style="background:rgba(210,168,255,0.12);color:var(--accent-4);">🔧</div>
+      <h4>2. Configure (Meson)</h4>
+      <p><code>meson setup -Dprefix=$HOME/.local build</code> — configures the install to go into <code>~/.local/share/gnome-shell/extensions/&lt;uuid&gt;/</code>, which is where GNOME Shell loads user extensions from.</p>
+    </div>
+    <div class="card">
+      <div class="icon" style="background:rgba(126,231,135,0.12);color:var(--accent-3);">⚡</div>
+      <h4>3. Compile &amp; Install (Ninja)</h4>
+      <p><code>ninja -C build install</code> — copies <code>metadata.json</code>, <code>dist/*.js</code>, the GSettings XML, and runs <code>glib-compile-schemas</code> to produce <code>gschemas.compiled</code>.</p>
+    </div>
+  </div>
+
+  <h3>What gets installed</h3>
+  <pre><code>~/.local/share/gnome-shell/extensions/yuk-sholat@brilliantdjaka.my.id/
+├── metadata.json
+├── extension.js          <span class="tok-dim"># bundled from src/extension.ts</span>
+├── prefs.js              <span class="tok-dim"># bundled from src/prefs.ts</span>
+└── schemas/
+    ├── org.gnome.shell.extensions.yuk-sholat.gschema.xml
+    └── gschemas.compiled  <span class="tok-dim"># binary cache for runtime</span></code></pre>
+
+  <div class="callout danger">
+    <div class="ctitle">Wayland reload limitation</div>
+    <p>On Wayland there's no <code>Alt+F2 r</code> shell restart. After reinstalling, you must <code>gnome-extensions disable</code> then <code>enable</code>. If that doesn't pick up the change, <strong>log out and back in</strong> (or reboot) — it's the only guaranteed reload on Wayland.</p>
+  </div>
+</section>
+
+<!-- ==================== 08 TESTS ==================== -->
+<section id="tests">
+  <div class="section-head">
+    <span class="section-num">08</span>
+    <h2>Testing Strategy</h2>
+  </div>
+  <p>
+    The project uses <strong>Node 26's built-in <code>node:test</code> runner</strong>
+    with native TypeScript type-stripping — no test framework dependency, no
+    ts-node, no jest. The trick that makes this work:
+  </p>
+
+  <div class="flow">
+    <div class="flow-node">
+      <div class="ntype">test file</div>
+      <div class="nname">import '../../src/api/sholat.js'</div>
+      <div class="ndesc">.js specifier (NodeNext)</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">register.mjs</div>
+      <div class="nname">module.register()</div>
+      <div class="ndesc">ESM hook registration</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">loader.mjs</div>
+      <div class="nname">resolve hook</div>
+      <div class="ndesc">.js → .ts rewrite</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-node">
+      <div class="ntype">Node 26</div>
+      <div class="nname">native TS stripping</div>
+      <div class="ndesc">loads .ts directly</div>
+    </div>
+  </div>
+
+  <h3>Two test suites</h3>
+  <div class="grid grid-2">
+    <div class="card">
+      <h4>🧪 Unit tests — <code>test/unit/</code></h4>
+      <p>Fully isolated, no network. Uses <code>MockHttpBackend</code> which queues canned responses and records every request URL. Tests cover URL building, happy paths, and every error path (404, status 0, empty body, invalid JSON, <code>status: false</code>).</p>
+    </div>
+    <div class="card">
+      <h4>🌐 Integration tests — <code>test/integration/</code></h4>
+      <p>Hits the real myquran.com API via <code>FetchHttpBackend</code> (Node's <code>fetch</code>). Auto-skips when offline (probes <code>/sholat</code> first). Force-skip with <code>YUK_SHOLAT_INTEGRATION=0</code>.</p>
+    </div>
+  </div>
+
+  <div class="callout tip">
+    <div class="ctitle">Why this works</div>
+    <p><code>src/api/sholat.ts</code> has zero <code>gi://</code> imports, so Node can load it. The <code>gi://</code>-dependent <code>soup-backend.ts</code> is only imported by <code>extension.ts</code> / <code>prefs.ts</code>, which tests never touch. The <code>HttpBackend</code> interface is the seam that lets tests swap transports.</p>
+  </div>
+</section>
+
+<!-- ==================== 09 DEPS ==================== -->
+<section id="deps">
+  <div class="section-head">
+    <span class="section-num">09</span>
+    <h2>Dependencies</h2>
+  </div>
+
+  <h3>npm devDependencies (type definitions + bundler)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Package</th><th>Version</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>@girs/gnome-shell</code></td><td>50.0.4</td><td>Type declarations for GNOME Shell 50 APIs (panel, popup menu, extension base class)</td></tr>
+        <tr><td><code>@girs/gjs</code></td><td>4.1.0</td><td>GJS runtime ambient types (SpiderMonkey globals)</td></tr>
+        <tr><td><code>@girs/adw-1</code></td><td>4.1.0</td><td>libadwaita 1 type declarations (preferences UI)</td></tr>
+        <tr><td><code>@girs/gtk-4.0</code></td><td>4.1.0</td><td>GTK 4 type declarations (ListBox, Button, etc.)</td></tr>
+        <tr><td><code>@girs/soup-3.0</code></td><td>^4.1.0</td><td>libsoup 3 type declarations (HTTP transport)</td></tr>
+        <tr><td><code>@types/node</code></td><td>^26.2.0</td><td>Node.js types for the test suite</td></tr>
+        <tr><td><code>esbuild</code></td><td>0.28.2</td><td>Bundler — TS → ESM JS for GJS</td></tr>
+        <tr><td><code>typescript</code></td><td>5.9.3</td><td>Type checker (no emit — esbuild does the bundling)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Devbox toolchain (reproducible environment)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Version</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td>gjs</td><td>1.88.0</td><td>GNOME JavaScript runtime (SpiderMonkey) — runs the extension</td></tr>
+        <tr><td>meson</td><td>1.10.2</td><td>Build system / install configuration</td></tr>
+        <tr><td>ninja</td><td>1.13.1</td><td>Build executor (Meson backend)</td></tr>
+        <tr><td>gobject-introspection</td><td>1.86.0</td><td>Generates GIR typelibs (needed for <code>gi://</code> imports)</td></tr>
+        <tr><td>gtk4</td><td>latest</td><td>GTK 4 runtime libs (prefs UI)</td></tr>
+        <tr><td>libadwaita</td><td>latest</td><td>GNOME UI library (prefs window)</td></tr>
+        <tr><td>glib</td><td>latest</td><td>GLib + glib-compile-schemas (GSettings)</td></tr>
+        <tr><td>nodejs</td><td>latest</td><td>Runs esbuild, tests, and the loader hooks</td></tr>
+        <tr><td>typescript</td><td>5.9.3</td><td>Type checking</td></tr>
+        <tr><td>esbuild</td><td>latest</td><td>Bundling</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Runtime platform dependencies (provided by GNOME Shell)</h3>
+  <ul>
+    <li><strong>libsoup 3</strong> — HTTP client, imported as <code>gi://Soup</code>. Resolved at runtime because gnome-shell links against it.</li>
+    <li><strong>St / Clutter</strong> — GNOME Shell's UI toolkit for the panel indicator.</li>
+    <li><strong>GLib / Gio / GObject</strong> — Core GNOME platform libraries (timers, settings, async I/O).</li>
+    <li><strong>GNOME Shell UI modules</strong> — <code>PanelMenu</code>, <code>PopupMenu</code>, <code>Main</code> (imported via <code>resource:///</code>).</li>
+  </ul>
+</section>
+
+<!-- ==================== 10 GOTCHAS ==================== -->
+<section id="gotchas">
+  <div class="section-head">
+    <span class="section-num">10</span>
+    <h2>Gotchas &amp; Key Design Decisions</h2>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="callout danger">
+      <div class="ctitle">No global fetch in GJS</div>
+      <p>GNOME Shell 50 (SpiderMonkey) does <strong>not</strong> expose <code>fetch</code> or <code>XMLHttpRequest</code>. Any <code>fetch()</code> call throws at runtime. Use <strong>libsoup 3</strong> (<code>gi://Soup</code>) instead — see <code>soup-backend.ts</code>.</p>
+    </div>
+    <div class="callout danger">
+      <div class="ctitle">UUID must be lowercase</div>
+      <p>GNOME Shell validates the uuid against <code>^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$</code> and the Extensions portal normalizes case. A previous uuid with a capital letter failed to register. Keep it lowercase and in sync across <code>metadata.json</code> + <code>meson.build</code>.</p>
+    </div>
+    <div class="callout">
+      <div class="ctitle">@girs/soup-3.0 import path</div>
+      <p>The correct ambient import is <code>@girs/soup-3.0/ambient</code>, <strong>not</strong> <code>@girs/soup-3.0/soup-3.0-ambient</code> (the latter isn't in the package's <code>exports</code> and TS silently fails to resolve it).</p>
+    </div>
+    <div class="callout">
+      <div class="ctitle">DEP0205 deprecation warning</div>
+      <p>Node 26 emits a deprecation warning for <code>module.register()</code> in <code>test/register.mjs</code>. This is benign — <code>module.registerHooks()</code> isn't available yet in this Node version.</p>
+    </div>
+    <div class="callout tip">
+      <div class="ctitle">.js specifiers in tests</div>
+      <p>Tests import sources as <code>../../src/api/sholat.js</code> (not <code>.ts</code>) to match <code>NodeNext</code> moduleResolution. The ESM resolve hook in <code>loader.mjs</code> rewrites <code>.js</code> → <code>.ts</code> so Node can actually load the files.</p>
+    </div>
+    <div class="callout tip">
+      <div class="ctitle">Caching by date + city</div>
+      <p>The extension caches the API response keyed by <code>(cityId, today's date)</code>. It only re-fetches when the city changes or midnight rolls over. The 60-second timer just recomputes the countdown from the cached data.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 11 COMMANDS ==================== -->
+<section id="commands">
+  <div class="section-head">
+    <span class="section-num">11</span>
+    <h2>Common Commands</h2>
+  </div>
+
+  <h3>Build &amp; install</h3>
+  <pre><code><span class="tok-com"># Enter the reproducible toolchain shell</span>
+devbox shell
+
+<span class="tok-com"># Full build: bundle + meson configure + ninja</span>
+devbox run build
+
+<span class="tok-com"># Rebuild + reinstall (after a code change, build dir exists)</span>
+devbox run install
+
+<span class="tok-com"># Reload in GNOME Shell (disable then enable)</span>
+devbox run reload</code></pre>
+
+  <h3>Typecheck &amp; test</h3>
+  <pre><code><span class="tok-com"># Production typecheck (no emit)</span>
+npm run typecheck
+
+<span class="tok-com"># Test suite typecheck</span>
+npm run typecheck:test
+
+<span class="tok-com"># Typecheck + unit tests (run after any src/ edit)</span>
+devbox run test
+
+<span class="tok-com"># Unit tests only (no network)</span>
+devbox run test:unit
+
+<span class="tok-com"># Integration tests (auto-skip when offline)</span>
+devbox run test:integration
+
+<span class="tok-com"># Force-skip integration tests</span>
+YUK_SHOLAT_INTEGRATION=0 devbox run test:integration</code></pre>
+
+  <h3>Debug</h3>
+  <pre><code><span class="tok-com"># Watch GNOME Shell logs for this extension</span>
+journalctl --user -f | grep -iE <span class="tok-str">'yuk-sholat|yuk_sholat'</span>
+
+<span class="tok-com"># Today's errors only</span>
+journalctl --user --since today | grep -iE <span class="tok-str">'yuk-sholat|ERROR|JS ERROR'</span>
+
+<span class="tok-com"># Verify it's loaded</span>
+gnome-extensions list | grep yuk-sholat
+gnome-extensions info  yuk-sholat@brilliantdjaka.my.id</code></pre>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <p>yuk-sholat · GNOME Shell extension · <a href="https://api.myquran.com/v3/">myquran.com API</a> · GPL-3.0-or-later</p>
+  <p style="margin-top:0.4rem;">Generated from the actual source tree — every file, type, and command was read and verified.</p>
+</footer>
+
+</body>
+</html>
