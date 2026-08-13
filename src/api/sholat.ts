@@ -1,15 +1,31 @@
 // Sholat API client — typed per docs/sholat-api.md
 // Base URL: https://api.myquran.com/v3/
 //
+// This module is pure TypeScript (no `gi://` imports) so it can be loaded
+// by Node for unit tests. The libsoup HTTP backend lives in
+// `./soup-backend.ts` and is wired in at runtime by `extension.ts` /
+// `prefs.ts` via `new SholatClient(new SoupHttpBackend())`.
+//
 // GJS (SpiderMonkey) in GNOME Shell 50 does NOT expose a global `fetch`,
-// so we use libsoup 3 (gi://Soup) for HTTP, which is always available
-// inside gnome-shell and in the preferences process.
-
-import Soup from 'gi://Soup';
-import GLib from 'gi://GLib';
-import Gio from 'gi://Gio';
+// so runtime uses libsoup 3 (gi://Soup) — see `soup-backend.ts`. Tests
+// inject a fetch-based backend instead.
 
 const BASE_URL = 'https://api.myquran.com/v3/';
+
+/** Result of a single HTTP GET returned by an `HttpBackend`. */
+export interface HttpResponse {
+  status: number;
+  body: string;
+}
+
+/**
+ * Pluggable HTTP transport. The default implementation uses libsoup 3
+ * (see `SoupHttpBackend` below). Tests inject a fetch-based implementation
+ * instead, so the real `SholatClient` logic can be exercised without GJS.
+ */
+export interface HttpBackend {
+  get(url: string): Promise<HttpResponse>;
+}
 
 export interface SholatInfo {
   name: string;
@@ -78,66 +94,61 @@ export class SholatError extends Error {
   }
 }
 
-const decoder = new TextDecoder();
+async function httpGetJson<T>(backend: HttpBackend, url: string): Promise<T> {
+  const { status, body } = await backend.get(url);
 
-async function httpGetJson<T>(url: string): Promise<T> {
-  const session = new Soup.Session();
-  const msg = Soup.Message.new('GET', url);
-
-  const bytes = await new Promise<GLib.Bytes>((resolve, reject) => {
-    session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, null, (_s: unknown, res: Gio.AsyncResult) => {
-      try {
-        resolve(session.send_and_read_finish(res));
-      } catch (err) {
-        reject(err);
-      }
-    });
-  });
-
-  if (msg.status_code !== Soup.Status.OK) {
+  // 200 == Soup.Status.OK. Use the literal so this module's logic is
+  // testable without `gi://Soup` (tests inject a fetch-based backend).
+  if (status !== 200) {
     // 0 => no HTTP response (DNS/connection failure). Keep status for callers.
-    const status = msg.status_code;
     throw new SholatError(`sholat: GET ${url} -> ${status}`, status);
   }
 
-  const data = bytes.get_data();
-  if (!data) {
+  if (!body) {
     throw new SholatError(`sholat: GET ${url} -> empty response`, 0);
   }
-  const text = decoder.decode(data);
+
   try {
-    return JSON.parse(text) as T;
-  } catch (err) {
+    return JSON.parse(body) as T;
+  } catch {
     throw new SholatError(`sholat: GET ${url} -> invalid JSON`, 0);
   }
 }
 
 export class SholatClient {
   private _base: string = BASE_URL;
+  private _http: HttpBackend;
+
+  /**
+   * @param http HTTP transport. Runtime code passes a `SoupHttpBackend`
+   *   (from `./soup-backend.ts`); tests pass a `MockHttpBackend` or
+   *   `FetchHttpBackend` (from `test/lib/http.ts`).
+   */
+  constructor(http: HttpBackend) {
+    this._http = http;
+  }
 
   async getInfo(): Promise<SholatInfo> {
     const url = `${this._base}sholat`;
-    const body = await httpGetJson<SholatInfoResponse>(url);
+    const body = await httpGetJson<SholatInfoResponse>(this._http, url);
     return assertStatus(body);
   }
 
   async findCities(keyword: string): Promise<Location[]> {
     const url = `${this._base}sholat/kabkota/cari/${encodeURIComponent(keyword)}`;
-    const body = await httpGetJson<LocationsResponse>(url);
+    const body = await httpGetJson<LocationsResponse>(this._http, url);
     return assertStatus(body);
   }
 
   async getAllCities(): Promise<Location[]> {
     const url = `${this._base}sholat/kabkota/semua`;
-    const body = await httpGetJson<LocationsResponse>(url);
+    const body = await httpGetJson<LocationsResponse>(this._http, url);
     return assertStatus(body);
   }
 
   async getJadwalToday(id: string): Promise<JadwalData> {
     const url = `${this._base}sholat/jadwal/${encodeURIComponent(id)}/today`;
-    const body = await httpGetJson<JadwalResponse>(url);
+    const body = await httpGetJson<JadwalResponse>(this._http, url);
     return assertStatus(body);
   }
 }
-
-void Gio;

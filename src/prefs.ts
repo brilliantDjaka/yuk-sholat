@@ -7,6 +7,7 @@ import GObject from 'gi://GObject';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import { SholatClient, SholatError, type Location } from './api/sholat.js';
+import { SoupHttpBackend } from './api/soup-backend.js';
 
 const _ = (s: string): string => s;
 
@@ -16,7 +17,7 @@ const KEY_CITY_NAME = 'city-name';
 
 export default class YukSholatPreferences extends ExtensionPreferences {
   private _settings?: Gio.Settings;
-  private _client = new SholatClient();
+  private _client = new SholatClient(new SoupHttpBackend());
   private _searchTimeoutId?: number;
   private _resultCity = new WeakMap<Gtk.ListBoxRow, Location>();
 

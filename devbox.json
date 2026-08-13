@@ -26,6 +26,10 @@
       "install": "ninja -C build && meson install -C build",
       "reload":  "gnome-extensions disable yuk-sholat@brilliantdjaka.my.id || true; gnome-extensions enable yuk-sholat@brilliantdjaka.my.id",
       "tsc":     "tsc --noEmit -p tsconfig.json",
+      "tsc:test": "tsc --noEmit -p test/tsconfig.json",
+      "test:unit": "node --import ./test/register.mjs --test test/unit/*.test.ts",
+      "test:integration": "node --import ./test/register.mjs --test test/integration/*.test.ts",
+      "test": "npm run typecheck && npm run typecheck:test && npm run test:unit",
       "lint":    "gjs-lint src/ || true"
     }
   }

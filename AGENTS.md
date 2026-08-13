@@ -146,19 +146,74 @@ package.json and TS will silently fail to resolve it).
 
 ```
 src/          TypeScript sources (extension.ts, prefs.ts, api/…)
+  api/        sholat.ts (pure-TS client, no GI imports) + soup-backend.ts (libsoup)
 dist/         esbuild output (extension.js, prefs.js) — installed by meson
 schemas/      GSettings schema XML and compiled gschemas.compiled
 build/        meson build dir ( Ninja )
+test/         Node test runner (unit + integration)
+  lib/        test-only HTTP backends (MockHttpBackend, FetchHttpBackend)
+  unit/       isolated unit tests (no network)
+  integration/ live API tests (skipped when offline)
+  tsconfig.json  separate tsconfig including @types/node
+  register.mjs   ESM loader hook (.js -> .ts) for importing src from tests
+  loader.mjs     resolve hook used by register.mjs
 metadata.json GNOME Shell extension metadata (uuid, shell-version, …)
 meson.build   install rules -> ~/.local/share/gnome-shell/extensions/<uuid>/
 bundle.mjs    esbuild config (bundles src/* -> dist/*)
 ```
 
+## Tests
+
+The project has a Node-based test suite (no test framework dependency — uses
+Node 26's built-in `node:test` runner with native TypeScript type-stripping).
+
+```bash
+devbox run test             # typecheck (prod + test) + unit tests
+devbox run test:unit        # isolated unit tests only (no network)
+devbox run test:integration # live API tests (auto-skip when offline)
+npm run test               # same as `devbox run test`
+```
+
+Integration tests can be force-skipped: `YUK_SHOLAT_INTEGRATION=0 devbox run test:integration`.
+
+### When to run / update tests
+
+- **After any edit to `src/`**, run `devbox run test` (typecheck + unit tests)
+  before considering the task done. If `devbox run build` is also relevant,
+  run it too.
+- **When you change `src/api/sholat.ts`** (signatures, URL building, error
+  handling, response shapes), **update the tests to match** — add or adjust
+  cases in `test/unit/sholat-client.test.ts` so the new behaviour is covered.
+  Do not leave the test suite describing old behaviour.
+- **When you add a new `SholatClient` method or change a response shape**,
+  add a unit test for it (URL + happy path + at least one error path) and,
+  if it hits a new endpoint, an integration test in
+  `test/integration/sholat-api.test.ts`.
+- If a test fails after an intentional behaviour change, fix the test to
+  match the new intended behaviour — do not delete it.
+
+### How it works (gotcha)
+
+`src/api/sholat.ts` is **pure TypeScript** (no `gi://` imports) so Node can
+load it directly. The libsoup HTTP backend lives in `src/api/soup-backend.ts`
+and is imported only by `extension.ts` / `prefs.ts` at runtime. `SholatClient`
+takes an injectable `HttpBackend`; tests pass `MockHttpBackend` (unit) or
+`FetchHttpBackend` (integration, uses Node's global `fetch`).
+
+Tests import sources via `.js` specifiers (e.g. `../../src/api/sholat.js`) to
+match `NodeNext` moduleResolution. `test/register.mjs` registers an ESM
+resolve hook (`test/loader.mjs`) that rewrites `.js` -> `.ts` so Node can load
+the TypeScript files. Node 26 emits a `DEP0205` deprecation warning for
+`module.register()`; this is benign (`module.registerHooks()` is not yet
+available in this Node version).
+
 ## Lint / typecheck commands to run after edits
 
-- `npm run typecheck`  (or `devbox run tsc`) — TypeScript, no emit.
+- `npm run typecheck`  (or `devbox run tsc`) — TypeScript, no emit (production).
+- `npm run typecheck:test` (or `devbox run tsc:test`) — typecheck the test suite.
 - `devbox run lint`    — `gjs-lint src/` (best-effort; may not be installed).
 - `devbox run build`   — bundle + meson configure + ninja (catches build errors).
+- `devbox run test`    — typecheck + unit tests (run after edits to `src/api/`).
 
 ## Self-correction
 

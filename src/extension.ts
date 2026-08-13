@@ -9,6 +9,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { SholatClient, SholatError, type JadwalEntry, type JadwalData } from './api/sholat.js';
+import { SoupHttpBackend } from './api/soup-backend.js';
 
 const _ = (s: string): string => s;
 
@@ -41,7 +42,7 @@ export default class YukSholatExtension extends Extension {
   private _menuHeader?: PopupMenu.PopupMenuItem;
   private _prayerRows = new Map<PrayerKey, PopupMenu.PopupMenuItem>();
   private _settings?: Gio.Settings;
-  private _client = new SholatClient();
+  private _client = new SholatClient(new SoupHttpBackend());
   private _timeoutId?: number;
   private _retryTimeoutId?: number;
   private _settingsSignalId?: number;

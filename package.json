@@ -6,16 +6,19 @@
   "type": "module",
   "scripts": {
     "bundle": "node bundle.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck:test": "tsc --noEmit -p test/tsconfig.json",
+    "test:unit": "node --import ./test/register.mjs --test test/unit/*.test.ts",
+    "test:integration": "node --import ./test/register.mjs --test test/integration/*.test.ts",
+    "test": "npm run typecheck && npm run typecheck:test && npm run test:unit"
   },
   "devDependencies": {
     "@girs/adw-1": "4.1.0",
     "@girs/gjs": "4.1.0",
     "@girs/gnome-shell": "50.0.4",
-    "@girs/adw-1": "4.1.0",
     "@girs/gtk-4.0": "4.1.0",
-    "@girs/soup-3.0": "4.1.0",
     "@girs/soup-3.0": "^4.1.0",
+    "@types/node": "^26.2.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },
