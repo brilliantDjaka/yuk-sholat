@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import { SholatClient, type JadwalEntry, type JadwalData } from './api/sholat.js';
+import { SholatClient, SholatError, type JadwalEntry, type JadwalData } from './api/sholat.js';
 
 const _ = (s: string): string => s;
 
@@ -43,6 +43,7 @@ export default class YukSholatExtension extends Extension {
   private _settings?: Gio.Settings;
   private _client = new SholatClient();
   private _timeoutId?: number;
+  private _retryTimeoutId?: number;
   private _settingsSignalId?: number;
   private _jadwal?: JadwalData;
   private _lastCityId?: string;
@@ -84,6 +85,10 @@ export default class YukSholatExtension extends Extension {
     if (this._timeoutId !== undefined) {
       GLib.source_remove(this._timeoutId);
       this._timeoutId = undefined;
+    }
+    if (this._retryTimeoutId !== undefined) {
+      GLib.source_remove(this._retryTimeoutId);
+      this._retryTimeoutId = undefined;
     }
     if (this._settingsSignalId !== undefined && this._settings) {
       this._settings.disconnect(this._settingsSignalId);
@@ -165,10 +170,34 @@ export default class YukSholatExtension extends Extension {
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         this.getLogger().error(`yuk-sholat: refresh failed: ${message}`);
+
+        const isRetryable =
+          err instanceof SholatError ? err.status < 400 : !(err instanceof SholatError);
+
+        if (isRetryable) {
+          this._label!.text = _('Sholat');
+          this._menuHeader!.label.text = cityName || _('Retrying…');
+          this._clearPrayerTimes();
+          this._scheduleRetry();
+          return;
+        }
+
         this._label!.text = _('Sholat');
         this._menuHeader!.label.text = cityName || _('Error');
         this._clearPrayerTimes();
       });
+  }
+
+  private _scheduleRetry(): void {
+    if (this._retryTimeoutId !== undefined) {
+      GLib.source_remove(this._retryTimeoutId);
+    }
+    this._retryTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
+      this._retryTimeoutId = undefined;
+      this._lastFetchDate = undefined;
+      this._refresh();
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   private _updateDisplay(jadwal: JadwalData, now: GLib.DateTime, cityName: string): void {

@@ -6,7 +6,7 @@ import GObject from 'gi://GObject';
 
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import { SholatClient, type Location } from './api/sholat.js';
+import { SholatClient, SholatError, type Location } from './api/sholat.js';
 
 const _ = (s: string): string => s;
 
@@ -18,6 +18,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
   private _settings?: Gio.Settings;
   private _client = new SholatClient();
   private _searchTimeoutId?: number;
+  private _resultCity = new WeakMap<Gtk.ListBoxRow, Location>();
 
   override fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
     this._settings = this.getSettings(SCHEMA_ID);
@@ -85,7 +86,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
 
     const resultsGroup = new Adw.PreferencesGroup({ title: _('Results') });
     const resultsList = new Gtk.ListBox({
-      selection_mode: Gtk.SelectionMode.NONE,
+      selection_mode: Gtk.SelectionMode.SINGLE,
       visible: false,
       css_classes: ['boxed-list'],
     });
@@ -97,6 +98,15 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     });
     resultsList.append(statusRow);
     resultsList.visible = true;
+
+    resultsList.connect('row-activated', (_list: Gtk.ListBox, row: Gtk.ListBoxRow) => {
+      if (row === statusRow) return;
+      const city = this._resultCity.get(row);
+      if (city) {
+        this._saveCity(city);
+        this._clearResults(resultsList, statusRow, _('City saved: ') + city.lokasi);
+      }
+    });
 
     entryRow.connect('apply', () => {
       const text = entryRow.get_text().trim();
@@ -151,7 +161,18 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     resultsList: Gtk.ListBox,
     statusRow: Adw.ActionRow,
   ): Promise<void> {
-    const cities = await this._client.findCities(keyword);
+    let cities: Location[];
+    try {
+      cities = await this._client.findCities(keyword);
+    } catch (err) {
+      this._clearRows(resultsList, statusRow);
+      statusRow.title =
+        err instanceof SholatError && err.status === 404
+          ? _('No cities found.')
+          : _('Search failed.');
+      resultsList.visible = true;
+      return;
+    }
 
     this._clearRows(resultsList, statusRow);
 
@@ -169,10 +190,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
         subtitle: city.id,
       });
       row.set_cursor_from_name ? row.set_cursor_from_name('pointer') : undefined;
-      row.connect('activated', () => {
-        this._saveCity(city);
-        this._clearResults(resultsList, statusRow, _('City saved: ') + city.lokasi);
-      });
+      this._resultCity.set(row, city);
       resultsList.append(row);
     }
 

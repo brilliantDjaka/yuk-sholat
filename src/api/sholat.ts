@@ -68,6 +68,16 @@ function assertStatus<T>(body: { status: boolean; message: string; data: T }): T
   return body.data;
 }
 
+export class SholatError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'SholatError';
+    this.status = status;
+  }
+}
+
 const decoder = new TextDecoder();
 
 async function httpGetJson<T>(url: string): Promise<T> {
@@ -85,15 +95,21 @@ async function httpGetJson<T>(url: string): Promise<T> {
   });
 
   if (msg.status_code !== Soup.Status.OK) {
-    throw new Error(`sholat: GET ${url} -> ${msg.status_code}`);
+    // 0 => no HTTP response (DNS/connection failure). Keep status for callers.
+    const status = msg.status_code;
+    throw new SholatError(`sholat: GET ${url} -> ${status}`, status);
   }
 
   const data = bytes.get_data();
   if (!data) {
-    throw new Error(`sholat: GET ${url} -> empty response`);
+    throw new SholatError(`sholat: GET ${url} -> empty response`, 0);
   }
   const text = decoder.decode(data);
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch (err) {
+    throw new SholatError(`sholat: GET ${url} -> invalid JSON`, 0);
+  }
 }
 
 export class SholatClient {
