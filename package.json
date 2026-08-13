@@ -9,10 +9,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@girs/adw-1": "4.1.0",
     "@girs/gjs": "4.1.0",
     "@girs/gnome-shell": "50.0.4",
     "@girs/adw-1": "4.1.0",
     "@girs/gtk-4.0": "4.1.0",
+    "@girs/soup-3.0": "4.1.0",
+    "@girs/soup-3.0": "^4.1.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },

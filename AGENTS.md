@@ -103,6 +103,45 @@ failed to register after install; the current
 `yuk-sholat@brilliantdjaka.my.id` loads correctly. Keep the uuid lowercase and
 in sync across `metadata.json`, `meson.build`, and any reload scripts.
 
+## HTTP / `fetch` gotcha
+
+GJS (SpiderMonkey) in GNOME Shell 50 does **NOT** expose a global `fetch`
+(nor `XMLHttpRequest`). Any code that calls `fetch()` will throw
+`fetch is not defined` at runtime — both in the extension process
+(gnome-shell) and in the preferences process (a separate `gjs` instance).
+There is a stale comment in older revisions claiming GJS ships WHATWG Fetch;
+that is wrong.
+
+Use **libsoup 3** for HTTP instead:
+
+```ts
+import Soup from 'gi://Soup';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+
+const session = new Soup.Session();
+const msg = Soup.Message.new('GET', url);
+const bytes = await new Promise<GLib.Bytes>((resolve, reject) => {
+  session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, null, (_s, res) => {
+    try { resolve(session.send_and_read_finish(res)); }
+    catch (e) { reject(e); }
+  });
+});
+const text = new TextDecoder().decode(bytes.get_data() ?? new Uint8Array());
+```
+
+`gi://Soup` resolves at runtime because gnome-shell links against libsoup 3
+(typelib shipped with the gnome-shell derivation). For type-checking, install
+`@girs/soup-3.0` and import its ambient module in `globals.d.ts`:
+
+```ts
+import '@girs/soup-3.0/ambient';   // declares `gi://Soup` and `gi://Soup?version=3.0`
+```
+
+Note: the package exports are `@girs/soup-3.0/ambient`, **not**
+`@girs/soup-3.0/soup-3.0-ambient` (the latter is not in `exports` in
+package.json and TS will silently fail to resolve it).
+
 ## Layout
 
 ```
