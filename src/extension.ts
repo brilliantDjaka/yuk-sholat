@@ -1,27 +1,83 @@
 import St from 'gi://St';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Clutter from 'gi://Clutter';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+import { SholatClient, type JadwalEntry, type JadwalData } from './api/sholat.js';
 
 const _ = (s: string): string => s;
 
+const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
+const KEY_CITY_ID = 'city-id';
+const KEY_CITY_NAME = 'city-name';
+
+const PRAYER_ORDER = [
+  { key: 'imsak', label: _('Imsak') },
+  { key: 'subuh', label: _('Fajr') },
+  { key: 'terbit', label: _('Sunrise') },
+  { key: 'dzuhur', label: _('Dhuhr') },
+  { key: 'ashar', label: _('Asr') },
+  { key: 'maghrib', label: _('Maghrib') },
+  { key: 'isya', label: _('Isha') },
+] as const;
+
+type PrayerKey = (typeof PRAYER_ORDER)[number]['key'];
+
+interface PrayerMoment {
+  key: PrayerKey;
+  label: string;
+  time: GLib.DateTime;
+  timeStr: string;
+}
+
 export default class YukSholatExtension extends Extension {
+  private _indicator?: PanelMenu.Button;
   private _label?: St.Label;
+  private _menuHeader?: PopupMenu.PopupMenuItem;
+  private _prayerRows = new Map<PrayerKey, PopupMenu.PopupMenuItem>();
+  private _settings?: Gio.Settings;
+  private _client = new SholatClient();
   private _timeoutId?: number;
+  private _settingsSignalId?: number;
+  private _jadwal?: JadwalData;
+  private _lastCityId?: string;
+  private _lastFetchDate?: string;
 
   override enable(): void {
-    this._label = new St.Label({ text: _('Yuk Sholat'), style_class: 'yuk-sholat-label' });
+    this._settings = this.getSettings(SCHEMA_ID);
+
+    this._indicator = new PanelMenu.Button(0.5, _('Yuk Sholat'), false);
+    this._indicator.add_style_class_name('panel-button');
+
+    const box = new St.BoxLayout({ style_class: 'panel-status-menu-box' });
+    this._label = new St.Label({
+      text: _('Yuk Sholat'),
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    box.add_child(this._label);
+    this._indicator.add_child(box);
+
+    this._buildMenu();
+
+    Main.panel.addToStatusArea('yuk-sholat', this._indicator, 0, 'right');
+
+    this._settingsSignalId = this._settings.connect(`changed::${KEY_CITY_ID}`, () => {
+      this._lastFetchDate = undefined;
+      this._refresh();
+    });
+
     this._refresh();
-    this._timeoutId = GLib.timeout_add_seconds(
-      GLib.PRIORITY_DEFAULT,
-      60,
-      () => {
-        this._refresh();
-        return GLib.SOURCE_CONTINUE;
-      },
-    );
-    log('yuk-sholat: enabled');
+    this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 60, () => {
+      this._refresh();
+      return GLib.SOURCE_CONTINUE;
+    });
+
+    this.getLogger().log('yuk-sholat: enabled');
   }
 
   override disable(): void {
@@ -29,13 +85,176 @@ export default class YukSholatExtension extends Extension {
       GLib.source_remove(this._timeoutId);
       this._timeoutId = undefined;
     }
-    this._label?.destroy();
+    if (this._settingsSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._settingsSignalId);
+      this._settingsSignalId = undefined;
+    }
+    this._indicator?.destroy();
+    this._indicator = undefined;
     this._label = undefined;
-    log('yuk-sholat: disabled');
+    this._menuHeader = undefined;
+    this._jadwal = undefined;
+    this._lastCityId = undefined;
+    this._lastFetchDate = undefined;
+    this.getLogger().log('yuk-sholat: disabled');
+  }
+
+  private _buildMenu(): void {
+    if (!this._indicator) return;
+    const menu = this._indicator.menu as PopupMenu.PopupMenu;
+
+    this._menuHeader = new PopupMenu.PopupMenuItem('', {
+      reactive: false,
+      can_focus: false,
+      hover: false,
+    });
+    this._menuHeader.setSensitive(false);
+    this._menuHeader.label.set_style('font-weight: bold;');
+    menu.addMenuItem(this._menuHeader);
+
+    menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+    for (const { key, label } of PRAYER_ORDER) {
+      const row = new PopupMenu.PopupMenuItem(label, {
+        reactive: false,
+        can_focus: false,
+        hover: false,
+      });
+      row.setSensitive(false);
+      row.label.set_text(label);
+      this._prayerRows.set(key, row);
+      menu.addMenuItem(row);
+    }
+
+    menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+    const settingsItem = new PopupMenu.PopupMenuItem(_('Settings'));
+    settingsItem.connect('activate', () => {
+      this.openPreferences();
+    });
+    menu.addMenuItem(settingsItem);
   }
 
   private _refresh(): void {
-    log('yuk-sholat: refresh');
+    const cityId = this._settings?.get_string(KEY_CITY_ID) ?? '';
+    const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
+
+    if (!cityId) {
+      this._label!.text = _('Yuk Sholat');
+      this._menuHeader!.label.text = _('No city selected');
+      this._clearPrayerTimes();
+      return;
+    }
+
+    const now = GLib.DateTime.new_now_local();
+    const today = now.format('%Y-%m-%d') ?? '';
+
+    if (this._jadwal && this._lastCityId === cityId && this._lastFetchDate === today) {
+      this._updateDisplay(this._jadwal, now, cityName);
+      return;
+    }
+
+    this._client
+      .getJadwalToday(cityId)
+      .then((jadwal) => {
+        this._jadwal = jadwal;
+        this._lastCityId = cityId;
+        this._lastFetchDate = today;
+        this._updateDisplay(jadwal, GLib.DateTime.new_now_local(), cityName);
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.getLogger().error(`yuk-sholat: refresh failed: ${message}`);
+        this._label!.text = _('Sholat');
+        this._menuHeader!.label.text = cityName || _('Error');
+        this._clearPrayerTimes();
+      });
+  }
+
+  private _updateDisplay(jadwal: JadwalData, now: GLib.DateTime, cityName: string): void {
+    const dateKey = now.format('%Y-%m-%d') ?? '';
+    const entry = jadwal.jadwal[dateKey];
+    if (!entry) {
+      this._label!.text = _('Sholat');
+      this._menuHeader!.label.text = cityName || jadwal.kabko;
+      this._clearPrayerTimes();
+      return;
+    }
+
+    const moments = this._parseMoments(entry, now);
+    const { nextPrayer, nextTime, timeUntilSeconds } = this._computeNextPrayer(moments, now);
+
+    if (nextPrayer && nextTime) {
+      const countdown = this._formatDuration(timeUntilSeconds);
+      this._label!.text = `${nextPrayer.label} -${countdown}`;
+    } else {
+      this._label!.text = _('Sholat');
+    }
+
+    this._menuHeader!.label.text = this._formatHeader(entry, cityName || jadwal.kabko);
+    this._updatePrayerRows(moments);
+  }
+
+  private _parseMoments(entry: JadwalEntry, now: GLib.DateTime): PrayerMoment[] {
+    const result: PrayerMoment[] = [];
+    for (const { key, label } of PRAYER_ORDER) {
+      const timeStr = entry[key as keyof JadwalEntry] as string | undefined;
+      if (!timeStr) continue;
+      const [hours, minutes] = timeStr.split(':').map(Number);
+      if (Number.isNaN(hours) || Number.isNaN(minutes)) continue;
+      const time = now.add_full(0, 0, 0, -now.get_hour() + hours, -now.get_minute() + minutes, -now.get_second()) ?? now;
+      result.push({ key, label, time, timeStr });
+    }
+    return result;
+  }
+
+  private _computeNextPrayer(
+    moments: PrayerMoment[],
+    now: GLib.DateTime,
+  ): { nextPrayer: PrayerMoment | null; nextTime: GLib.DateTime | null; timeUntilSeconds: number } {
+    let nextPrayer: PrayerMoment | null = null;
+    let nextTime: GLib.DateTime | null = null;
+    let timeUntilSeconds = Number.POSITIVE_INFINITY;
+
+    for (const moment of moments) {
+      const diff = moment.time.to_unix() - now.to_unix();
+      if (diff >= -60 && diff < timeUntilSeconds) {
+        timeUntilSeconds = Math.max(0, diff);
+        nextPrayer = moment;
+        nextTime = moment.time;
+      }
+    }
+
+    return { nextPrayer, nextTime, timeUntilSeconds };
+  }
+
+  private _formatDuration(totalSeconds: number): string {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    if (hours > 0) {
+      return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    }
+    return String(minutes).padStart(2, '0');
+  }
+
+  private _formatHeader(entry: JadwalEntry, cityName: string): string {
+    return `${cityName} — ${entry.tanggal}`;
+  }
+
+  private _updatePrayerRows(moments: PrayerMoment[]): void {
+    for (const [key, row] of this._prayerRows) {
+      const moment = moments.find((m) => m.key === key);
+      if (!moment) continue;
+      // Two-column layout: fixed-width label followed by the time.
+      row.label.text = `${moment.label.padEnd(10)}  ${moment.timeStr}`;
+    }
+  }
+
+  private _clearPrayerTimes(): void {
+    for (const [key, row] of this._prayerRows) {
+      const label = PRAYER_ORDER.find((p) => p.key === key)?.label ?? key;
+      row.label.text = label;
+    }
   }
 }
 

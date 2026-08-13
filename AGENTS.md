@@ -106,8 +106,9 @@ in sync across `metadata.json`, `meson.build`, and any reload scripts.
 ## Layout
 
 ```
-src/          TypeScript sources (extension.ts, prefs.ts, …)
+src/          TypeScript sources (extension.ts, prefs.ts, api/…)
 dist/         esbuild output (extension.js, prefs.js) — installed by meson
+schemas/      GSettings schema XML and compiled gschemas.compiled
 build/        meson build dir ( Ninja )
 metadata.json GNOME Shell extension metadata (uuid, shell-version, …)
 meson.build   install rules -> ~/.local/share/gnome-shell/extensions/<uuid>/

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.yuk-sholat" path="/org/gnome/shell/extensions/yuk-sholat/">
+    <key name="city-id" type="s">
+      <default>''</default>
+      <summary>Selected city ID</summary>
+      <description>The myquran.com city ID used to fetch prayer times.</description>
+    </key>
+    <key name="city-name" type="s">
+      <default>''</default>
+      <summary>Selected city name</summary>
+      <description>Human-readable name of the selected city.</description>
+    </key>
+  </schema>
+</schemalist>

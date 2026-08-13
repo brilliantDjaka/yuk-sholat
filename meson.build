@@ -20,6 +20,27 @@ install_data(
   install_dir: extensiondir,
 )
 
+# Compile and install the GSettings schema.
+schemasdir = extensiondir / 'schemas'
+install_data(
+  'schemas/org.gnome.shell.extensions.yuk-sholat.gschema.xml',
+  install_dir: schemasdir,
+)
+
+# Compile the schema into a gschemas.compiled cache for runtime use.
+gnome = import('gnome')
+gnome.compile_schemas(
+  build_by_default: true,
+  depend_files: files('schemas/org.gnome.shell.extensions.yuk-sholat.gschema.xml'),
+)
+
+# Install the compiled cache alongside the XML source.
+meson.add_install_script(
+  'sh', '-c',
+  'mkdir -p "$MESON_INSTALL_DESTDIR_PREFIX/share/gnome-shell/extensions/@0@/schemas" && '.format(uuid) +
+  'glib-compile-schemas --targetdir "$MESON_INSTALL_DESTDIR_PREFIX/share/gnome-shell/extensions/@0@/schemas" "@1@/schemas"'.format(uuid, meson.current_source_dir()),
+)
+
 install_data(
   'dist/extension.js',
   'dist/prefs.js',
