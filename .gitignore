@@ -6,6 +6,9 @@
 # Devbox
 /.devbox/
 
+# Command Code agent-local config
+/.commandcode/
+
 # Logs
 *.log
 
