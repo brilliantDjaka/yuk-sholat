@@ -1,10 +1,10 @@
+# No C/C++ language: the extension is pure JS/GJS + GSettings schema install,
+# so no compiler toolchain (gcc/binutils/ar) is required.
 project(
   'yuk-sholat',
-  'c',
   version: '1',
   license: 'GPL-3.0-or-later',
   meson_version: '>= 0.59.0',
-  default_options: ['warning_level=2'],
 )
 
 uuid = 'yuk-sholat@brilliantdjaka.my.id'

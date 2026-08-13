@@ -151,4 +151,14 @@ export class SholatClient {
     const body = await httpGetJson<JadwalResponse>(this._http, url);
     return assertStatus(body);
   }
+
+  /**
+   * Fetch a single day's schedule. `date` must be `YYYY-MM-DD` (local).
+   * Used to show tomorrow's Fajr after today's Isya has passed.
+   */
+  async getJadwalByDate(id: string, date: string): Promise<JadwalData> {
+    const url = `${this._base}sholat/jadwal/${encodeURIComponent(id)}/${date}`;
+    const body = await httpGetJson<JadwalResponse>(this._http, url);
+    return assertStatus(body);
+  }
 }

@@ -90,4 +90,14 @@ describe('SholatClient — live API', () => {
       },
     );
   });
+
+  integrationTest('getJadwalByDate returns a schedule for a given date', async () => {
+    const tomorrow = new Date(Date.now() + 86400_000);
+    const date = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    const jadwal = await client.getJadwalByDate(KNOWN_CITY_ID, date);
+    assert.equal(jadwal.id, KNOWN_CITY_ID);
+    const entry = jadwal.jadwal[date];
+    assert.ok(entry, `jadwal has an entry for ${date}`);
+    assert.match(entry.subuh, /^\d{2}:\d{2}$/);
+  });
 });

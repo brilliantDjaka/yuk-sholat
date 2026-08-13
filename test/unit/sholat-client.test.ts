@@ -89,6 +89,36 @@ describe('SholatClient — URL building', () => {
     assert.equal(entry.subuh, '04:23');
     assert.equal(entry.maghrib, '17:27');
   });
+
+  test('getJadwalByDate encodes city id and date into the path', async () => {
+    const http = new MockHttpBackend().enqueueJson(200, {
+      status: true,
+      message: 'success',
+      data: {
+        id: 'eda80a3d5b344bc40f3bc04f65b7a357',
+        kabko: 'KOTA KEDIRI',
+        prov: 'JAWA TIMUR',
+        jadwal: {
+          '2026-08-14': {
+            tanggal: 'Jumat, 14/08/2026', imsak: '04:13', subuh: '04:23',
+            terbit: '05:41', dhuha: '06:10', dzuhur: '11:38', ashar: '14:57',
+            maghrib: '17:27', isya: '18:42',
+          },
+        },
+      },
+    });
+    const client = new SholatClient(http);
+
+    const jadwal = await client.getJadwalByDate('eda80a3d5b344bc40f3bc04f65b7a357', '2026-08-14');
+
+    assert.equal(
+      http.requests[0],
+      `${BASE}sholat/jadwal/eda80a3d5b344bc40f3bc04f65b7a357/2026-08-14`,
+    );
+    const entry = jadwal.jadwal['2026-08-14'];
+    assert.ok(entry, 'tomorrow entry present');
+    assert.equal(entry.subuh, '04:23');
+  });
 });
 
 describe('SholatClient — error handling', () => {

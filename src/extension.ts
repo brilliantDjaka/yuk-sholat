@@ -217,12 +217,58 @@ export default class YukSholatExtension extends Extension {
     if (nextPrayer && nextTime) {
       const countdown = this._formatDuration(timeUntilSeconds);
       this._label!.text = `${nextPrayer.label} ${countdown}`;
-    } else {
-      this._label!.text = _('Sholat');
+      this._menuHeader!.label.text = this._formatHeader(entry, cityName || jadwal.kabko);
+      this._updatePrayerRows(moments);
+      return;
     }
 
-    this._menuHeader!.label.text = this._formatHeader(entry, cityName || jadwal.kabko);
-    this._updatePrayerRows(moments);
+    // All of today's prayers have passed (after Isya). Show next Fajr instead.
+    const tomorrow = now.add_days(1);
+    const tomorrowKey = tomorrow?.format('%Y-%m-%d') ?? '';
+    const tomorrowEntry = jadwal.jadwal[tomorrowKey];
+    if (tomorrowEntry) {
+      this._showNextFajr(tomorrowEntry, tomorrow!, cityName || jadwal.kabko);
+      return;
+    }
+
+    this._fetchTomorrow(cityName || jadwal.kabko, tomorrowKey);
+  }
+
+  private _showNextFajr(tomorrowEntry: JadwalEntry, tomorrow: GLib.DateTime, cityName: string): void {
+    const tomorrowMoments = this._parseMoments(tomorrowEntry, tomorrow);
+    const fajr = tomorrowMoments.find((m) => m.key === 'subuh');
+    if (fajr) {
+      const countdown = this._formatDuration(fajr.time.to_unix() - GLib.DateTime.new_now_local().to_unix());
+      this._label!.text = `${fajr.label} ${countdown}`;
+      this._menuHeader!.label.text = this._formatHeader(tomorrowEntry, cityName);
+    } else {
+      this._label!.text = _('Sholat');
+      this._menuHeader!.label.text = cityName;
+    }
+    this._updatePrayerRows(tomorrowMoments);
+  }
+
+  private _fetchTomorrow(cityName: string, tomorrowKey: string): void {
+    const cityId = this._settings?.get_string(KEY_CITY_ID) ?? '';
+    this._client
+      .getJadwalByDate(cityId, tomorrowKey)
+      .then((jadwal) => {
+        const entry = jadwal.jadwal[tomorrowKey];
+        if (entry) {
+          const [y, m, d] = tomorrowKey.split('-').map(Number);
+          const tomorrow = GLib.DateTime.new_local(y, m, d, 0, 0, 0);
+          this._showNextFajr(entry, tomorrow, cityName);
+        } else {
+          this._label!.text = _('Sholat');
+          this._menuHeader!.label.text = cityName;
+        }
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.getLogger().error(`yuk-sholat: tomorrow fetch failed: ${message}`);
+        this._label!.text = _('Sholat');
+        this._menuHeader!.label.text = cityName;
+      });
   }
 
   private _parseMoments(entry: JadwalEntry, now: GLib.DateTime): PrayerMoment[] {
