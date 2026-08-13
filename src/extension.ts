@@ -216,7 +216,7 @@ export default class YukSholatExtension extends Extension {
 
     if (nextPrayer && nextTime) {
       const countdown = this._formatDuration(timeUntilSeconds);
-      this._label!.text = `${nextPrayer.label} -${countdown}`;
+      this._label!.text = `${nextPrayer.label} ${countdown}`;
     } else {
       this._label!.text = _('Sholat');
     }
@@ -262,9 +262,9 @@ export default class YukSholatExtension extends Extension {
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     if (hours > 0) {
-      return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+      return `${hours}h:${minutes}m`;
     }
-    return String(minutes).padStart(2, '0');
+    return `${minutes}min`;
   }
 
   private _formatHeader(entry: JadwalEntry, cityName: string): string {
