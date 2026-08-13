@@ -1,0 +1,108 @@
+# 🕌 Yuk Sholat
+
+**Prayer times (jadwal sholat) indicator for GNOME Shell** — a clean, always-in-sight countdown to the next prayer, right in your top bar. Powered by the [myquran.com API](https://api.myquran.com/v3/).
+
+![GNOME Shell top bar with prayer countdown](https://placehold.co/1200x300/1e1e2e/ffffff?text=Yuk+Sholat+%E2%80%94+Fajr+2h%3A45m&font=roboto)
+
+> **Yuk sholat!** ("Let's pray!" in Indonesian) — because the best reminder is the one that never leaves your screen.
+
+## ✨ Features
+
+- **Live countdown** to the next prayer directly in the top bar — `Fajr 2h:45m`
+- **All 7 times** for the day: Imsak, Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha
+- **City search** in preferences — type-ahead search across all Indonesian kabupaten/kota
+- **GNOME 45 → 50** support
+
+## 📸 Screenshots
+
+| Panel countdown | Dropdown with today's schedule |
+| --------------- | ------------------------------ |
+| *Screenshot coming soon* | *Screenshot coming soon* |
+
+## 🛠️ Installation
+
+> This extension is not yet published on [extensions.gnome.org](https://extensions.gnome.org/). Install manually:
+
+### From source
+
+Requires the build tools in the project's devbox shell (or the same tools on your `PATH`): `node`, `esbuild`, `typescript`, `meson`, `ninja`, `glib-compile-schemas`.
+
+```bash
+# 1. Enter the reproducible devbox toolchain
+devbox shell
+
+# 2. Bundle TypeScript → dist/, configure meson, compile & install
+#    to ~/.local/share/gnome-shell/extensions/<uuid>/
+devbox run build
+
+# 3. Enable the extension
+gnome-extensions enable yuk-sholat@brilliantdjaka.my.id
+```
+
+Re-install after code changes (build dir already configured):
+
+```bash
+devbox run install
+```
+
+### Manual (from a release zip)
+
+1. Download / extract the release into `~/.local/share/gnome-shell/extensions/yuk-sholat@brilliantdjaka.my.id/`
+2. Restart the Shell (log out and back in on Wayland)
+3. Enable it: `gnome-extensions enable yuk-sholat@brilliantdjaka.my.id`
+
+### Configure
+
+Open **GNOME Extensions → Yuk Sholat → Settings**, search for your city, and select it. The top-bar label updates immediately.
+
+## 🏗️ Development
+
+The extension is written in **TypeScript** and bundled to ESM for GJS with esbuild; meson handles install & GSettings schema compilation.
+
+```bash
+devbox shell          # enter the reproducible toolchain
+
+devbox run bundle     # TypeScript → dist/ (esbuild)
+devbox run tsc        # typecheck (no emit)
+devbox run test       # typecheck (prod + test) + unit tests
+devbox run lint       # gjs-lint src/ (best-effort)
+devbox run reload     # disable + enable the extension
+```
+
+### Project layout
+
+```
+src/            TypeScript sources
+  api/          pure-TS API client (sholat.ts) + libsoup backend (soup-backend.ts)
+dist/           esbuild output (extension.js, prefs.js) — installed by meson
+schemas/        GSettings schema XML + compiled cache
+test/           Node `node:test` suite (unit + integration)
+docs/           API reference & notes
+```
+
+## 🧪 Testing
+
+No test-framework dependency — Node 26's built-in `node:test` runner with native TypeScript type-stripping.
+
+```bash
+devbox run test              # typecheck + unit tests
+devbox run test:unit         # isolated unit tests (no network)
+devbox run test:integration  # live API tests (auto-skip when offline)
+```
+
+## 🧩 How it works
+
+- **`src/api/sholat.ts`** — pure TypeScript client for the [myquran.com v3 API](https://api.myquran.com/v3/), with an injectable `HttpBackend` so tests run headless in Node.
+- **`src/api/soup-backend.ts`** — libsoup 3 transport (GJS has no `fetch` in GNOME Shell 50 — this is the correct approach).
+- **`src/extension.ts`** — top-bar indicator + dropdown schedule and countdown logic.
+- **`src/prefs.ts`** — libadwaita preferences with type-ahead city search.
+
+## 📦 Dependencies
+
+- [myquran.com API](https://api.myquran.com/v3/) — prayer times sourced from Kementerian Agama RI (official Indonesian government data)
+- [devbox](https://www.jetify.com/devbox) — reproducible dev toolchain
+- GNOME Shell 45–50, GJS, libsoup 3, libadwaita
+
+## ⚖️ License
+
+GPL-3.0-or-later. *(License file coming soon.)*
