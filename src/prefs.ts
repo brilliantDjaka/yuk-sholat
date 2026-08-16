@@ -8,12 +8,14 @@ import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/
 
 import { SholatClient, SholatError, type Location } from './api/sholat.js';
 import { SoupHttpBackend } from './api/soup-backend.js';
+import { normalizeLang, type Lang } from './i18n.js';
 
 const _ = (s: string): string => s;
 
 const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
 const KEY_CITY_ID = 'city-id';
 const KEY_CITY_NAME = 'city-name';
+const KEY_LANGUAGE = 'language';
 
 export default class YukSholatPreferences extends ExtensionPreferences {
   private _settings?: Gio.Settings;
@@ -45,11 +47,23 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     cityRow.add_suffix(chooseButton);
     cityRow.set_activatable_widget(chooseButton);
 
-    // Keep reference so the closure inside connect above captures it and
-    // the selected-city row can be updated later.
     void cityRow;
 
     group.add(cityRow);
+
+    const langRow = new Adw.ComboRow({
+      title: _('Language'),
+      subtitle: _('Prayer names and date format'),
+      model: new Gtk.StringList({ strings: ['English', 'Indonesia'] }),
+    });
+    const current = normalizeLang(this._settings.get_string(KEY_LANGUAGE));
+    langRow.set_selected(current === 'id' ? 1 : 0);
+    langRow.connect('notify::selected', () => {
+      const next: Lang = langRow.selected === 1 ? 'id' : 'en';
+      this._settings!.set_string(KEY_LANGUAGE, next);
+    });
+    group.add(langRow);
+
     page.add(group);
     window.add(page);
 
@@ -57,6 +71,11 @@ export default class YukSholatPreferences extends ExtensionPreferences {
       const id = this._settings!.get_string(KEY_CITY_ID);
       const name = this._settings!.get_string(KEY_CITY_NAME);
       cityRow.subtitle = id ? name || id : _('No city selected');
+    });
+
+    this._settings.connect(`changed::${KEY_LANGUAGE}`, () => {
+      const lang = normalizeLang(this._settings!.get_string(KEY_LANGUAGE));
+      langRow.set_selected(lang === 'id' ? 1 : 0);
     });
 
     return Promise.resolve();

@@ -1,0 +1,22 @@
+{
+  "prayers": {
+    "imsak": "Imsak",
+    "subuh": "Fajr",
+    "terbit": "Sunrise",
+    "dhuha": "Dhuha",
+    "dzuhur": "Dhuhr",
+    "ashar": "Asr",
+    "maghrib": "Maghrib",
+    "isya": "Isha"
+  },
+  "days": {
+    "Senin": "Monday",
+    "Selasa": "Tuesday",
+    "Rabu": "Wednesday",
+    "Kamis": "Thursday",
+    "Jumat": "Friday",
+    "Sabtu": "Saturday",
+    "Ahad": "Sunday",
+    "Minggu": "Sunday"
+  }
+}

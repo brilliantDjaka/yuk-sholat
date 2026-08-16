@@ -11,9 +11,11 @@
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts", "../src/api/sholat.ts", "../globals.d.ts"],
+  "include": ["**/*.ts", "../src/api/sholat.ts", "../src/i18n.ts", "../globals.d.ts"],
   "exclude": ["node_modules", "../build", "../dist"]
 }

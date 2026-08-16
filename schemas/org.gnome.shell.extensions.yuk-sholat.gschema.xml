@@ -11,5 +11,10 @@
       <summary>Selected city name</summary>
       <description>Human-readable name of the selected city.</description>
     </key>
+    <key name="language" type="s">
+      <default>'en'</default>
+      <summary>Display language</summary>
+      <description>Language for prayer names and date header. One of 'en' (English) or 'id' (Indonesia).</description>
+    </key>
   </schema>
 </schemalist>

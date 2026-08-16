@@ -10,24 +10,25 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { SholatClient, SholatError, type JadwalEntry, type JadwalData } from './api/sholat.js';
 import { SoupHttpBackend } from './api/soup-backend.js';
+import { normalizeLang, labelFor, formatTanggal, type Lang, type PrayerKey } from './i18n.js';
 
 const _ = (s: string): string => s;
 
 const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
 const KEY_CITY_ID = 'city-id';
 const KEY_CITY_NAME = 'city-name';
+const KEY_LANGUAGE = 'language';
 
-const PRAYER_ORDER = [
-  { key: 'imsak', label: _('Imsak') },
-  { key: 'subuh', label: _('Fajr') },
-  { key: 'terbit', label: _('Sunrise') },
-  { key: 'dzuhur', label: _('Dhuhr') },
-  { key: 'ashar', label: _('Asr') },
-  { key: 'maghrib', label: _('Maghrib') },
-  { key: 'isya', label: _('Isha') },
+const PRAYER_ORDER_KEYS: readonly PrayerKey[] = [
+  'imsak',
+  'subuh',
+  'terbit',
+  'dhuha',
+  'dzuhur',
+  'ashar',
+  'maghrib',
+  'isya',
 ] as const;
-
-type PrayerKey = (typeof PRAYER_ORDER)[number]['key'];
 
 interface PrayerMoment {
   key: PrayerKey;
@@ -46,6 +47,7 @@ export default class YukSholatExtension extends Extension {
   private _timeoutId?: number;
   private _retryTimeoutId?: number;
   private _settingsSignalId?: number;
+  private _languageSignalId?: number;
   private _jadwal?: JadwalData;
   private _lastCityId?: string;
   private _lastFetchDate?: string;
@@ -73,6 +75,15 @@ export default class YukSholatExtension extends Extension {
       this._refresh();
     });
 
+    this._languageSignalId = this._settings.connect(`changed::${KEY_LANGUAGE}`, () => {
+      if (this._jadwal && this._lastCityId) {
+        const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
+        this._updateDisplay(this._jadwal, GLib.DateTime.new_now_local(), cityName);
+      } else {
+        this._clearPrayerTimes();
+      }
+    });
+
     this._refresh();
     this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 60, () => {
       this._refresh();
@@ -95,6 +106,10 @@ export default class YukSholatExtension extends Extension {
       this._settings.disconnect(this._settingsSignalId);
       this._settingsSignalId = undefined;
     }
+    if (this._languageSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._languageSignalId);
+      this._languageSignalId = undefined;
+    }
     this._indicator?.destroy();
     this._indicator = undefined;
     this._label = undefined;
@@ -103,6 +118,10 @@ export default class YukSholatExtension extends Extension {
     this._lastCityId = undefined;
     this._lastFetchDate = undefined;
     this.getLogger().log('yuk-sholat: disabled');
+  }
+
+  private _getLang(): Lang {
+    return normalizeLang(this._settings?.get_string(KEY_LANGUAGE) ?? 'en');
   }
 
   private _buildMenu(): void {
@@ -120,7 +139,8 @@ export default class YukSholatExtension extends Extension {
 
     menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-    for (const { key, label } of PRAYER_ORDER) {
+    for (const key of PRAYER_ORDER_KEYS) {
+      const label = labelFor(key, this._getLang());
       const row = new PopupMenu.PopupMenuItem(label, {
         reactive: false,
         can_focus: false,
@@ -142,12 +162,10 @@ export default class YukSholatExtension extends Extension {
 
     const refreshItem = new PopupMenu.PopupMenuItem(_('Refresh'));
     refreshItem.connect('activate', () => {
-      // Cancel any pending retry so the manual refresh is the only fetch.
       if (this._retryTimeoutId !== undefined) {
         GLib.source_remove(this._retryTimeoutId);
         this._retryTimeoutId = undefined;
       }
-      // Invalidate the cache guard so _refresh() hits the network.
       this._lastFetchDate = undefined;
       this._refresh();
     });
@@ -235,7 +253,6 @@ export default class YukSholatExtension extends Extension {
       return;
     }
 
-    // All of today's prayers have passed (after Isya). Show next Fajr instead.
     const tomorrow = now.add_days(1);
     const tomorrowKey = tomorrow?.format('%Y-%m-%d') ?? '';
     const tomorrowEntry = jadwal.jadwal[tomorrowKey];
@@ -286,7 +303,9 @@ export default class YukSholatExtension extends Extension {
 
   private _parseMoments(entry: JadwalEntry, now: GLib.DateTime): PrayerMoment[] {
     const result: PrayerMoment[] = [];
-    for (const { key, label } of PRAYER_ORDER) {
+    const lang = this._getLang();
+    for (const key of PRAYER_ORDER_KEYS) {
+      const label = labelFor(key, lang);
       const timeStr = entry[key as keyof JadwalEntry] as string | undefined;
       if (!timeStr) continue;
       const [hours, minutes] = timeStr.split(':').map(Number);
@@ -327,21 +346,21 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _formatHeader(entry: JadwalEntry, cityName: string): string {
-    return `${cityName} — ${entry.tanggal}`;
+    return `${cityName} — ${formatTanggal(entry.tanggal, this._getLang())}`;
   }
 
   private _updatePrayerRows(moments: PrayerMoment[]): void {
     for (const [key, row] of this._prayerRows) {
       const moment = moments.find((m) => m.key === key);
       if (!moment) continue;
-      // Two-column layout: fixed-width label followed by the time.
       row.label.text = `${moment.label.padEnd(10)}  ${moment.timeStr}`;
     }
   }
 
   private _clearPrayerTimes(): void {
+    const lang = this._getLang();
     for (const [key, row] of this._prayerRows) {
-      const label = PRAYER_ORDER.find((p) => p.key === key)?.label ?? key;
+      const label = labelFor(key, lang);
       row.label.text = label;
     }
   }
