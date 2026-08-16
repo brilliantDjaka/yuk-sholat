@@ -16,5 +16,15 @@
       <summary>Display language</summary>
       <description>Language for prayer names and date header. One of 'en' (English) or 'id' (Indonesia).</description>
     </key>
+    <key name="show-city" type="b">
+      <default>true</default>
+      <summary>Show city in header</summary>
+      <description>Whether to show the city name in the popup menu header.</description>
+    </key>
+    <key name="show-calendar" type="b">
+      <default>true</default>
+      <summary>Show date in header</summary>
+      <description>Whether to show the calendar date in the popup menu header.</description>
+    </key>
   </schema>
 </schemalist>

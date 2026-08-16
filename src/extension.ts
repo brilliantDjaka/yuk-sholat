@@ -18,6 +18,8 @@ const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
 const KEY_CITY_ID = 'city-id';
 const KEY_CITY_NAME = 'city-name';
 const KEY_LANGUAGE = 'language';
+const KEY_SHOW_CITY = 'show-city';
+const KEY_SHOW_CALENDAR = 'show-calendar';
 
 const PRAYER_ORDER_KEYS: readonly PrayerKey[] = [
   'imsak',
@@ -41,6 +43,7 @@ export default class YukSholatExtension extends Extension {
   private _indicator?: PanelMenu.Button;
   private _label?: St.Label;
   private _menuHeader?: PopupMenu.PopupMenuItem;
+  private _headerSeparator?: PopupMenu.PopupSeparatorMenuItem;
   private _prayerRows = new Map<PrayerKey, PopupMenu.PopupMenuItem>();
   private _settings?: Gio.Settings;
   private _client = new SholatClient(new SoupHttpBackend());
@@ -48,6 +51,8 @@ export default class YukSholatExtension extends Extension {
   private _retryTimeoutId?: number;
   private _settingsSignalId?: number;
   private _languageSignalId?: number;
+  private _showCitySignalId?: number;
+  private _showCalendarSignalId?: number;
   private _jadwal?: JadwalData;
   private _lastCityId?: string;
   private _lastFetchDate?: string;
@@ -84,6 +89,13 @@ export default class YukSholatExtension extends Extension {
       }
     });
 
+    this._showCitySignalId = this._settings.connect(`changed::${KEY_SHOW_CITY}`, () => {
+      this._rerenderHeader();
+    });
+    this._showCalendarSignalId = this._settings.connect(`changed::${KEY_SHOW_CALENDAR}`, () => {
+      this._rerenderHeader();
+    });
+
     this._refresh();
     this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 60, () => {
       this._refresh();
@@ -110,10 +122,19 @@ export default class YukSholatExtension extends Extension {
       this._settings.disconnect(this._languageSignalId);
       this._languageSignalId = undefined;
     }
+    if (this._showCitySignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._showCitySignalId);
+      this._showCitySignalId = undefined;
+    }
+    if (this._showCalendarSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._showCalendarSignalId);
+      this._showCalendarSignalId = undefined;
+    }
     this._indicator?.destroy();
     this._indicator = undefined;
     this._label = undefined;
     this._menuHeader = undefined;
+    this._headerSeparator = undefined;
     this._jadwal = undefined;
     this._lastCityId = undefined;
     this._lastFetchDate = undefined;
@@ -137,7 +158,8 @@ export default class YukSholatExtension extends Extension {
     this._menuHeader.label.set_style('font-weight: bold;');
     menu.addMenuItem(this._menuHeader);
 
-    menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+    this._headerSeparator = new PopupMenu.PopupSeparatorMenuItem();
+    menu.addMenuItem(this._headerSeparator);
 
     for (const key of PRAYER_ORDER_KEYS) {
       const label = labelFor(key, this._getLang());
@@ -179,6 +201,8 @@ export default class YukSholatExtension extends Extension {
     if (!cityId) {
       this._label!.text = _('Yuk Sholat');
       this._menuHeader!.label.text = _('No city selected');
+      this._menuHeader!.visible = true;
+      if (this._headerSeparator) this._headerSeparator.visible = true;
       this._clearPrayerTimes();
       return;
     }
@@ -206,16 +230,17 @@ export default class YukSholatExtension extends Extension {
         const isRetryable =
           err instanceof SholatError ? err.status < 400 : !(err instanceof SholatError);
 
+        const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
         if (isRetryable) {
           this._label!.text = _('Sholat');
-          this._menuHeader!.label.text = cityName || _('Retrying…');
+          this._setHeaderText(showCity ? cityName || _('Retrying…') : _('Retrying…'));
           this._clearPrayerTimes();
           this._scheduleRetry();
           return;
         }
 
         this._label!.text = _('Sholat');
-        this._menuHeader!.label.text = cityName || _('Error');
+        this._setHeaderText(showCity ? cityName || _('Error') : _('Error'));
         this._clearPrayerTimes();
       });
   }
@@ -237,7 +262,8 @@ export default class YukSholatExtension extends Extension {
     const entry = jadwal.jadwal[dateKey];
     if (!entry) {
       this._label!.text = _('Sholat');
-      this._menuHeader!.label.text = cityName || jadwal.kabko;
+      const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+      this._setHeaderText(showCity ? cityName || jadwal.kabko : '');
       this._clearPrayerTimes();
       return;
     }
@@ -248,7 +274,7 @@ export default class YukSholatExtension extends Extension {
     if (nextPrayer && nextTime) {
       const countdown = this._formatDuration(timeUntilSeconds);
       this._label!.text = `${nextPrayer.label} ${countdown}`;
-      this._menuHeader!.label.text = this._formatHeader(entry, cityName || jadwal.kabko);
+      this._setHeaderText(this._formatHeader(entry, cityName || jadwal.kabko));
       this._updatePrayerRows(moments);
       return;
     }
@@ -270,10 +296,11 @@ export default class YukSholatExtension extends Extension {
     if (fajr) {
       const countdown = this._formatDuration(fajr.time.to_unix() - GLib.DateTime.new_now_local().to_unix());
       this._label!.text = `${fajr.label} ${countdown}`;
-      this._menuHeader!.label.text = this._formatHeader(tomorrowEntry, cityName);
+      this._setHeaderText(this._formatHeader(tomorrowEntry, cityName));
     } else {
       this._label!.text = _('Sholat');
-      this._menuHeader!.label.text = cityName;
+      const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+      this._setHeaderText(showCity ? cityName : '');
     }
     this._updatePrayerRows(tomorrowMoments);
   }
@@ -290,14 +317,16 @@ export default class YukSholatExtension extends Extension {
           this._showNextFajr(entry, tomorrow, cityName);
         } else {
           this._label!.text = _('Sholat');
-          this._menuHeader!.label.text = cityName;
+          const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+          this._setHeaderText(showCity ? cityName : '');
         }
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         this.getLogger().error(`yuk-sholat: tomorrow fetch failed: ${message}`);
         this._label!.text = _('Sholat');
-        this._menuHeader!.label.text = cityName;
+        const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+        this._setHeaderText(showCity ? cityName : '');
       });
   }
 
@@ -346,7 +375,47 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _formatHeader(entry: JadwalEntry, cityName: string): string {
-    return `${cityName} — ${formatTanggal(entry.tanggal, this._getLang())}`;
+    const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+    const showCalendar = this._settings?.get_boolean(KEY_SHOW_CALENDAR) ?? true;
+    const city = showCity ? cityName : '';
+    const date = showCalendar ? formatTanggal(entry.tanggal, this._getLang()) : '';
+    if (city && date) return `${city} — ${date}`;
+    if (city) return city;
+    if (date) return date;
+    return '';
+  }
+
+  private _setHeaderText(text: string): void {
+    if (!this._menuHeader) return;
+    this._menuHeader.label.text = text;
+    const visible = text !== '';
+    this._menuHeader.visible = visible;
+    if (this._headerSeparator) this._headerSeparator.visible = visible;
+  }
+
+  private _rerenderHeader(): void {
+    if (!this._menuHeader) return;
+    if (this._jadwal) {
+      const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
+      this._updateDisplay(this._jadwal, GLib.DateTime.new_now_local(), cityName);
+      return;
+    }
+    const cityId = this._settings?.get_string(KEY_CITY_ID) ?? '';
+    if (!cityId) {
+      this._menuHeader.label.text = _('No city selected');
+      this._menuHeader.visible = true;
+      if (this._headerSeparator) this._headerSeparator.visible = true;
+      return;
+    }
+    const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
+    const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+    const current = this._menuHeader.label.text;
+    if (current === _('Retrying…') || current === _('Error')) {
+      this._menuHeader.visible = true;
+      if (this._headerSeparator) this._headerSeparator.visible = true;
+      return;
+    }
+    this._setHeaderText(showCity ? cityName : '');
   }
 
   private _updatePrayerRows(moments: PrayerMoment[]): void {

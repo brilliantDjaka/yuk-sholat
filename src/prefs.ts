@@ -16,6 +16,8 @@ const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
 const KEY_CITY_ID = 'city-id';
 const KEY_CITY_NAME = 'city-name';
 const KEY_LANGUAGE = 'language';
+const KEY_SHOW_CITY = 'show-city';
+const KEY_SHOW_CALENDAR = 'show-calendar';
 
 export default class YukSholatPreferences extends ExtensionPreferences {
   private _settings?: Gio.Settings;
@@ -65,7 +67,41 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     group.add(langRow);
 
     page.add(group);
+
+    const displayGroup = new Adw.PreferencesGroup({ title: _('Display') });
+
+    const showCityRow = new Adw.SwitchRow({
+      title: _('Show city'),
+      subtitle: _('Show the city name in the menu header'),
+      active: this._settings.get_boolean(KEY_SHOW_CITY),
+    });
+    showCityRow.connect('notify::active', () => {
+      this._settings!.set_boolean(KEY_SHOW_CITY, showCityRow.active);
+    });
+    displayGroup.add(showCityRow);
+
+    const showCalendarRow = new Adw.SwitchRow({
+      title: _('Show calendar'),
+      subtitle: _('Show the date in the menu header'),
+      active: this._settings.get_boolean(KEY_SHOW_CALENDAR),
+    });
+    showCalendarRow.connect('notify::active', () => {
+      this._settings!.set_boolean(KEY_SHOW_CALENDAR, showCalendarRow.active);
+    });
+    displayGroup.add(showCalendarRow);
+
+    page.add(displayGroup);
     window.add(page);
+
+    this._settings.connect(`changed::${KEY_SHOW_CITY}`, () => {
+      const active = this._settings!.get_boolean(KEY_SHOW_CITY);
+      if (showCityRow.active !== active) showCityRow.active = active;
+    });
+
+    this._settings.connect(`changed::${KEY_SHOW_CALENDAR}`, () => {
+      const active = this._settings!.get_boolean(KEY_SHOW_CALENDAR);
+      if (showCalendarRow.active !== active) showCalendarRow.active = active;
+    });
 
     this._settings.connect(`changed::${KEY_CITY_ID}`, () => {
       const id = this._settings!.get_string(KEY_CITY_ID);
