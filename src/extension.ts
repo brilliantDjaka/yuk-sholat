@@ -10,7 +10,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { SholatClient, SholatError, type JadwalEntry, type JadwalData } from './api/sholat.js';
 import { SoupHttpBackend } from './api/soup-backend.js';
-import { normalizeLang, labelFor, formatTanggal, type Lang, type PrayerKey } from './i18n.js';
+import { normalizeLang, labelFor, formatTanggal, formatDuration, type Lang, type PrayerKey } from './i18n.js';
 
 const _ = (s: string): string => s;
 
@@ -366,12 +366,7 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _formatDuration(totalSeconds: number): string {
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    if (hours > 0) {
-      return `${hours}h:${minutes}m`;
-    }
-    return `${minutes}min`;
+    return formatDuration(totalSeconds, this._getLang());
   }
 
   private _formatHeader(entry: JadwalEntry, cityName: string): string {

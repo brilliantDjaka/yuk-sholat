@@ -9,6 +9,7 @@ export type PrayerKey = 'imsak' | 'subuh' | 'terbit' | 'dhuha' | 'dzuhur' | 'ash
 type Catalog = {
   prayers: Record<PrayerKey, string>;
   days: Record<string, string>;
+  timer: { hour: string; minute: string; minutes: string };
 };
 
 const CATALOG: Record<Lang, Catalog> = { en: en as Catalog, id: id as Catalog };
@@ -29,4 +30,14 @@ export function formatTanggal(tanggal: string, lang: Lang): string {
   const rest = tanggal.slice(idx + 1).trim();
   const localized = CATALOG[lang].days[dayRaw] ?? dayRaw;
   return `${localized}, ${rest}`;
+}
+
+export function formatDuration(totalSeconds: number, lang: Lang): string {
+  const t = CATALOG[lang]?.timer ?? CATALOG.en.timer;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  if (hours > 0) {
+    return `${hours}${t.hour}:${minutes}${t.minute}`;
+  }
+  return `${minutes}${t.minutes}`;
 }

@@ -18,5 +18,10 @@
     "Sabtu": "Saturday",
     "Ahad": "Sunday",
     "Minggu": "Sunday"
+  },
+  "timer": {
+    "hour": "h",
+    "minute": "m",
+    "minutes": "min"
   }
 }
