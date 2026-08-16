@@ -139,6 +139,19 @@ export default class YukSholatExtension extends Extension {
       this.openPreferences();
     });
     menu.addMenuItem(settingsItem);
+
+    const refreshItem = new PopupMenu.PopupMenuItem(_('Refresh'));
+    refreshItem.connect('activate', () => {
+      // Cancel any pending retry so the manual refresh is the only fetch.
+      if (this._retryTimeoutId !== undefined) {
+        GLib.source_remove(this._retryTimeoutId);
+        this._retryTimeoutId = undefined;
+      }
+      // Invalidate the cache guard so _refresh() hits the network.
+      this._lastFetchDate = undefined;
+      this._refresh();
+    });
+    menu.addMenuItem(refreshItem);
   }
 
   private _refresh(): void {

@@ -26,8 +26,9 @@ meson setup --reconfigure -Dprefix=$HOME/.local build
 ninja -C build install
 ```
 
-One-liner for steps 1+3+4: `devbox run build`.
-Re-install only (after a code change, build dir already configured):
+Compile only (bundle + meson configure + ninja; does NOT install):
+`devbox run build`.
+Install (build dir already configured):
 `devbox run install` (== `ninja -C build && meson install -C build`).
 
 ## Run / reload in GNOME Shell
