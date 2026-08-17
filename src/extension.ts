@@ -77,6 +77,7 @@ export default class YukSholatExtension extends Extension {
 
     this._settingsSignalId = this._settings.connect(`changed::${KEY_CITY_ID}`, () => {
       this._lastFetchDate = undefined;
+      this._optimisticCityUpdate();
       this._refresh();
     });
 
@@ -192,6 +193,15 @@ export default class YukSholatExtension extends Extension {
       this._refresh();
     });
     menu.addMenuItem(refreshItem);
+  }
+
+  private _optimisticCityUpdate(): void {
+    const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
+    const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
+    if (showCity && cityName) {
+      this._setHeaderText(cityName);
+      this._clearPrayerTimes();
+    }
   }
 
   private _refresh(): void {

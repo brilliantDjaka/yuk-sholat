@@ -277,8 +277,8 @@ export default class YukSholatPreferences extends ExtensionPreferences {
 
   private _saveCity(city: Location): void {
     if (!this._settings) return;
-    this._settings.set_string(KEY_CITY_ID, city.id);
     this._settings.set_string(KEY_CITY_NAME, city.lokasi);
+    this._settings.set_string(KEY_CITY_ID, city.id);
   }
 }
 
