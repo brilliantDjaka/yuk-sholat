@@ -54,6 +54,9 @@ export default class YukSholatExtension extends Extension {
   private _showCitySignalId?: number;
   private _showCalendarSignalId?: number;
   private _jadwal?: JadwalData;
+  private _fetchingTomorrowKey?: string;
+  private _tomorrowRetryId?: number;
+  private _tomorrowRetryCount = 0;
   private _lastCityId?: string;
   private _lastFetchDate?: string;
 
@@ -77,6 +80,12 @@ export default class YukSholatExtension extends Extension {
 
     this._settingsSignalId = this._settings.connect(`changed::${KEY_CITY_ID}`, () => {
       this._lastFetchDate = undefined;
+      this._fetchingTomorrowKey = undefined;
+      this._tomorrowRetryCount = 0;
+      if (this._tomorrowRetryId !== undefined) {
+        GLib.source_remove(this._tomorrowRetryId);
+        this._tomorrowRetryId = undefined;
+      }
       this._optimisticCityUpdate();
       this._refresh();
     });
@@ -139,6 +148,12 @@ export default class YukSholatExtension extends Extension {
     this._jadwal = undefined;
     this._lastCityId = undefined;
     this._lastFetchDate = undefined;
+    this._fetchingTomorrowKey = undefined;
+    this._tomorrowRetryCount = 0;
+    if (this._tomorrowRetryId !== undefined) {
+      GLib.source_remove(this._tomorrowRetryId);
+      this._tomorrowRetryId = undefined;
+    }
     this.getLogger().log('yuk-sholat: disabled');
   }
 
@@ -238,7 +253,9 @@ export default class YukSholatExtension extends Extension {
         this.getLogger().error(`yuk-sholat: refresh failed: ${message}`);
 
         const isRetryable =
-          err instanceof SholatError ? err.status < 400 : !(err instanceof SholatError);
+          err instanceof SholatError
+            ? err.status === 0 || err.status === 429 || err.status >= 500
+            : true;
 
         const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
         if (isRetryable) {
@@ -259,7 +276,7 @@ export default class YukSholatExtension extends Extension {
     if (this._retryTimeoutId !== undefined) {
       GLib.source_remove(this._retryTimeoutId);
     }
-    this._retryTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
+    this._retryTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 5, () => {
       this._retryTimeoutId = undefined;
       this._lastFetchDate = undefined;
       this._refresh();
@@ -297,6 +314,7 @@ export default class YukSholatExtension extends Extension {
       return;
     }
 
+    if (this._fetchingTomorrowKey === tomorrowKey) return;
     this._fetchTomorrow(cityName || jadwal.kabko, tomorrowKey);
   }
 
@@ -316,12 +334,22 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _fetchTomorrow(cityName: string, tomorrowKey: string): void {
+    this._fetchingTomorrowKey = tomorrowKey;
     const cityId = this._settings?.get_string(KEY_CITY_ID) ?? '';
     this._client
       .getJadwalByDate(cityId, tomorrowKey)
       .then((jadwal) => {
+        this._fetchingTomorrowKey = undefined;
+        this._tomorrowRetryCount = 0;
+        if (this._tomorrowRetryId !== undefined) {
+          GLib.source_remove(this._tomorrowRetryId);
+          this._tomorrowRetryId = undefined;
+        }
         const entry = jadwal.jadwal[tomorrowKey];
         if (entry) {
+          if (this._jadwal) {
+            this._jadwal.jadwal[tomorrowKey] = entry;
+          }
           const [y, m, d] = tomorrowKey.split('-').map(Number);
           const tomorrow = GLib.DateTime.new_local(y, m, d, 0, 0, 0);
           this._showNextFajr(entry, tomorrow, cityName);
@@ -332,12 +360,30 @@ export default class YukSholatExtension extends Extension {
         }
       })
       .catch((err: unknown) => {
+        this._fetchingTomorrowKey = undefined;
         const message = err instanceof Error ? err.message : String(err);
         this.getLogger().error(`yuk-sholat: tomorrow fetch failed: ${message}`);
-        this._label!.text = _('Sholat');
-        const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
-        this._setHeaderText(showCity ? cityName : '');
+        this._scheduleTomorrowRetry(cityName, tomorrowKey);
       });
+  }
+
+  private _scheduleTomorrowRetry(cityName: string, tomorrowKey: string): void {
+    if (this._tomorrowRetryId !== undefined) {
+      GLib.source_remove(this._tomorrowRetryId);
+    }
+    this._tomorrowRetryCount += 1;
+    const delay = Math.min(60, 10 * this._tomorrowRetryCount);
+    this._tomorrowRetryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
+      this._tomorrowRetryId = undefined;
+      if (this._fetchingTomorrowKey === tomorrowKey) return GLib.SOURCE_REMOVE;
+      const stillTomorrow = GLib.DateTime.new_now_local().add_days(1)?.format('%Y-%m-%d') === tomorrowKey;
+      if (!stillTomorrow) {
+        this._refresh();
+        return GLib.SOURCE_REMOVE;
+      }
+      this._fetchTomorrow(cityName, tomorrowKey);
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   private _parseMoments(entry: JadwalEntry, now: GLib.DateTime): PrayerMoment[] {

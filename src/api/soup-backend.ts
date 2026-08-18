@@ -13,9 +13,13 @@ import type { HttpBackend, HttpResponse } from './sholat.js';
 
 const decoder = new TextDecoder();
 
-/** Default runtime `HttpBackend` backed by libsoup 3. */
 export class SoupHttpBackend implements HttpBackend {
   private _session = new Soup.Session();
+
+  constructor() {
+    this._session.timeout = 10;
+    this._session.idle_timeout = 30;
+  }
 
   async get(url: string): Promise<HttpResponse> {
     const msg = Soup.Message.new('GET', url);
