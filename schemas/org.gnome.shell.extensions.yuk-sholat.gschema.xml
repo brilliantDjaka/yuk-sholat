@@ -26,5 +26,10 @@
       <summary>Show date in header</summary>
       <description>Whether to show the calendar date in the popup menu header.</description>
     </key>
+    <key name="panel-position" type="s">
+      <default>'right'</default>
+      <summary>Panel position</summary>
+      <description>Where to place the indicator in the top bar. One of 'left', 'center', or 'right'.</description>
+    </key>
   </schema>
 </schemalist>

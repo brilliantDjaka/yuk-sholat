@@ -18,6 +18,15 @@ const KEY_CITY_NAME = 'city-name';
 const KEY_LANGUAGE = 'language';
 const KEY_SHOW_CITY = 'show-city';
 const KEY_SHOW_CALENDAR = 'show-calendar';
+const KEY_PANEL_POSITION = 'panel-position';
+
+const PANEL_POSITIONS = ['left', 'center', 'right'] as const;
+type PanelPosition = (typeof PANEL_POSITIONS)[number];
+
+function normalizePanelPosition(value: string | undefined): PanelPosition {
+  if (value === 'left' || value === 'center' || value === 'right') return value;
+  return 'right';
+}
 
 export default class YukSholatPreferences extends ExtensionPreferences {
   private _settings?: Gio.Settings;
@@ -90,6 +99,19 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     });
     displayGroup.add(showCalendarRow);
 
+    const positionRow = new Adw.ComboRow({
+      title: _('Status bar position'),
+      subtitle: _('Where to place the indicator in the top bar'),
+      model: new Gtk.StringList({ strings: ['Left', 'Center', 'Right'] }),
+    });
+    const currentPosition = normalizePanelPosition(this._settings.get_string(KEY_PANEL_POSITION));
+    positionRow.set_selected(PANEL_POSITIONS.indexOf(currentPosition));
+    positionRow.connect('notify::selected', () => {
+      const next = PANEL_POSITIONS[positionRow.selected] ?? 'right';
+      this._settings!.set_string(KEY_PANEL_POSITION, next);
+    });
+    displayGroup.add(positionRow);
+
     page.add(displayGroup);
     window.add(page);
 
@@ -101,6 +123,12 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     this._settings.connect(`changed::${KEY_SHOW_CALENDAR}`, () => {
       const active = this._settings!.get_boolean(KEY_SHOW_CALENDAR);
       if (showCalendarRow.active !== active) showCalendarRow.active = active;
+    });
+
+    this._settings.connect(`changed::${KEY_PANEL_POSITION}`, () => {
+      const pos = normalizePanelPosition(this._settings!.get_string(KEY_PANEL_POSITION));
+      const idx = PANEL_POSITIONS.indexOf(pos);
+      if (positionRow.selected !== idx) positionRow.set_selected(idx);
     });
 
     this._settings.connect(`changed::${KEY_CITY_ID}`, () => {

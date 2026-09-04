@@ -20,6 +20,14 @@ const KEY_CITY_NAME = 'city-name';
 const KEY_LANGUAGE = 'language';
 const KEY_SHOW_CITY = 'show-city';
 const KEY_SHOW_CALENDAR = 'show-calendar';
+const KEY_PANEL_POSITION = 'panel-position';
+
+type PanelPosition = 'left' | 'center' | 'right';
+
+function normalizePanelPosition(value: string | undefined): PanelPosition {
+  if (value === 'left' || value === 'center' || value === 'right') return value;
+  return 'right';
+}
 
 const PRAYER_ORDER_KEYS: readonly PrayerKey[] = [
   'imsak',
@@ -53,6 +61,7 @@ export default class YukSholatExtension extends Extension {
   private _languageSignalId?: number;
   private _showCitySignalId?: number;
   private _showCalendarSignalId?: number;
+  private _panelPositionSignalId?: number;
   private _jadwal?: JadwalData;
   private _fetchingTomorrowKey?: string;
   private _tomorrowRetryId?: number;
@@ -63,20 +72,7 @@ export default class YukSholatExtension extends Extension {
   override enable(): void {
     this._settings = this.getSettings(SCHEMA_ID);
 
-    this._indicator = new PanelMenu.Button(0.5, _('Yuk Sholat'), false);
-    this._indicator.add_style_class_name('panel-button');
-
-    const box = new St.BoxLayout({ style_class: 'panel-status-menu-box' });
-    this._label = new St.Label({
-      text: _('Yuk Sholat'),
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    box.add_child(this._label);
-    this._indicator.add_child(box);
-
-    this._buildMenu();
-
-    Main.panel.addToStatusArea('yuk-sholat', this._indicator, 0, 'right');
+    this._createIndicator();
 
     this._settingsSignalId = this._settings.connect(`changed::${KEY_CITY_ID}`, () => {
       this._lastFetchDate = undefined;
@@ -104,6 +100,9 @@ export default class YukSholatExtension extends Extension {
     });
     this._showCalendarSignalId = this._settings.connect(`changed::${KEY_SHOW_CALENDAR}`, () => {
       this._rerenderHeader();
+    });
+    this._panelPositionSignalId = this._settings.connect(`changed::${KEY_PANEL_POSITION}`, () => {
+      this._repositionIndicator();
     });
 
     this._refresh();
@@ -140,11 +139,16 @@ export default class YukSholatExtension extends Extension {
       this._settings.disconnect(this._showCalendarSignalId);
       this._showCalendarSignalId = undefined;
     }
+    if (this._panelPositionSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._panelPositionSignalId);
+      this._panelPositionSignalId = undefined;
+    }
     this._indicator?.destroy();
     this._indicator = undefined;
     this._label = undefined;
     this._menuHeader = undefined;
     this._headerSeparator = undefined;
+    this._prayerRows.clear();
     this._jadwal = undefined;
     this._lastCityId = undefined;
     this._lastFetchDate = undefined;
@@ -159,6 +163,46 @@ export default class YukSholatExtension extends Extension {
 
   private _getLang(): Lang {
     return normalizeLang(this._settings?.get_string(KEY_LANGUAGE) ?? 'en');
+  }
+
+  private _getPanelPosition(): PanelPosition {
+    return normalizePanelPosition(this._settings?.get_string(KEY_PANEL_POSITION));
+  }
+
+  private _createIndicator(): void {
+    this._indicator = new PanelMenu.Button(0.5, _('Yuk Sholat'), false);
+    this._indicator.add_style_class_name('panel-button');
+
+    const box = new St.BoxLayout({ style_class: 'panel-status-menu-box' });
+    this._label = new St.Label({
+      text: _('Yuk Sholat'),
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    box.add_child(this._label);
+    this._indicator.add_child(box);
+
+    this._buildMenu();
+
+    Main.panel.addToStatusArea('yuk-sholat', this._indicator, 0, this._getPanelPosition());
+  }
+
+  private _repositionIndicator(): void {
+    if (!this._indicator) return;
+    this._indicator.destroy();
+    this._indicator = undefined;
+    this._label = undefined;
+    this._menuHeader = undefined;
+    this._headerSeparator = undefined;
+    this._prayerRows.clear();
+
+    this._createIndicator();
+
+    if (this._jadwal && this._lastCityId) {
+      const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
+      this._updateDisplay(this._jadwal, GLib.DateTime.new_now_local(), cityName);
+    } else {
+      this._refresh();
+    }
   }
 
   private _buildMenu(): void {

@@ -31,6 +31,11 @@ Compile only (bundle + meson configure + ninja; does NOT install):
 Install (build dir already configured):
 `devbox run install` (== `ninja -C build && meson install -C build`).
 
+> Gotcha: meson caches absolute paths (e.g. the devbox profile `pkg-config`
+> location) in `build/`. If you move the project directory, delete `build/`
+> first (`rm -rf build`) — `--reconfigure` will otherwise fail with
+> `FileNotFoundError` on the stale `.devbox` path.
+
 ## Run / reload in GNOME Shell
 
 Target: GNOME 45–50. Currently developed against GNOME Shell 50 (Wayland).
