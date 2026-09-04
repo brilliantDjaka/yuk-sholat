@@ -238,3 +238,19 @@ if you find it out of date or inaccurate. Concretely:
 Do **not** rewrite or reorganize whole sections unless necessary — make the
 minimal targeted edit that corrects the inaccuracy, and keep the existing
 tone/formatting.
+
+## Security
+
+This project has undergone a security review (see `SECURITY-REVIEW-REPORT.md`).
+Key findings:
+
+- **Minimal dependency footprint** — only devDependencies (esbuild, typescript, @girs/*)
+- **No secrets or credentials** in source code
+- **Proper input encoding** — all user input encoded with `encodeURIComponent()`
+- **No vulnerable patterns** — no injection, XSS, or SSRF vulnerabilities
+
+When adding new features:
+- Keep dependencies minimal
+- Validate and encode all user input
+- Never hardcode secrets or API keys
+- Run security reviews periodically

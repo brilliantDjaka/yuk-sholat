@@ -12,6 +12,6 @@ import { register } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 register(
-  'file:///home/brian/Projects/project-serius/yuk-sholat/test/loader.mjs',
+  new URL('./loader.mjs', import.meta.url).href,
   pathToFileURL('./'),
 );
