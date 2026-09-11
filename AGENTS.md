@@ -109,6 +109,21 @@ failed to register after install; the current
 `yuk-sholat@brilliantdjaka.my.id` loads correctly. Keep the uuid lowercase and
 in sync across `metadata.json`, `meson.build`, and any reload scripts.
 
+## Notifications / GSettings gotchas
+
+- Use the **string** `Main.notify(title, body)` for extension notifications —
+  verified against `js/ui/main.js` in tags 45.0 through 50.0 (and matching the
+  `@girs/gnome-shell` typings). It posts a transient banner on the "System"
+  source; there is no icon parameter in this API.
+- GSettings schema XML: `<key>` does **not** accept `<ranges>`, `<min>`, or
+  `<max>` children — `glib-compile-schemas` rejects the entire file. Enforce
+  numeric bounds in code and in the prefs UI (e.g. `Gtk.Adjustment`
+  lower/upper).
+- `GLib.timeout_add_seconds` is **not** wall-clock: after a suspend the
+  callback fires late on resume. Prayer-time notifications therefore skip
+  events that fire more than 30 s past their target time (see
+  `_updateNotifications` in `src/extension.ts`).
+
 ## HTTP / `fetch` gotcha
 
 GJS (SpiderMonkey) in GNOME Shell 50 does **NOT** expose a global `fetch`

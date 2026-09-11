@@ -23,5 +23,9 @@
     "hour": "h",
     "minute": "m",
     "minutes": "min"
+  },
+  "notifications": {
+    "at": "Time for {prayer} — {time}",
+    "before": "{prayer} in {minutes} minutes — {time}"
   }
 }

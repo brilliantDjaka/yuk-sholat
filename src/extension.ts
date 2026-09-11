@@ -10,7 +10,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { SholatClient, SholatError, type JadwalEntry, type JadwalData } from './api/sholat.js';
 import { SoupHttpBackend } from './api/soup-backend.js';
-import { normalizeLang, labelFor, formatTanggal, formatDuration, type Lang, type PrayerKey } from './i18n.js';
+import { normalizeLang, labelFor, formatTanggal, formatDuration, notificationBody, type Lang, type PrayerKey, type NotificationKind } from './i18n.js';
 
 const _ = (s: string): string => s;
 
@@ -21,6 +21,12 @@ const KEY_LANGUAGE = 'language';
 const KEY_SHOW_CITY = 'show-city';
 const KEY_SHOW_CALENDAR = 'show-calendar';
 const KEY_PANEL_POSITION = 'panel-position';
+const KEY_NOTIFY_ON = 'notify-on-prayer';
+const KEY_NOTIFY_BEFORE = 'notify-before-prayer';
+const KEY_NOTIFY_BEFORE_MINUTES = 'notify-before-prayer-minutes';
+const NOTIFY_BEFORE_MINUTES_MIN = 1;
+const NOTIFY_BEFORE_MINUTES_MAX = 120;
+const NOTIFY_BEFORE_MINUTES_DEFAULT = 10;
 
 type PanelPosition = 'left' | 'center' | 'right';
 
@@ -62,6 +68,13 @@ export default class YukSholatExtension extends Extension {
   private _showCitySignalId?: number;
   private _showCalendarSignalId?: number;
   private _panelPositionSignalId?: number;
+  private _notifyOnSignalId?: number;
+  private _notifyBeforeSignalId?: number;
+  private _notifyBeforeMinutesSignalId?: number;
+  private _notificationTimeoutId?: number;
+  private _notified = new Set<string>();
+  private _notifiedDateKey?: string;
+  private _lastMoments: PrayerMoment[] = [];
   private _jadwal?: JadwalData;
   private _fetchingTomorrowKey?: string;
   private _tomorrowRetryId?: number;
@@ -78,6 +91,8 @@ export default class YukSholatExtension extends Extension {
       this._lastFetchDate = undefined;
       this._fetchingTomorrowKey = undefined;
       this._tomorrowRetryCount = 0;
+      this._notified.clear();
+      this._notifiedDateKey = undefined;
       if (this._tomorrowRetryId !== undefined) {
         GLib.source_remove(this._tomorrowRetryId);
         this._tomorrowRetryId = undefined;
@@ -104,6 +119,13 @@ export default class YukSholatExtension extends Extension {
     this._panelPositionSignalId = this._settings.connect(`changed::${KEY_PANEL_POSITION}`, () => {
       this._repositionIndicator();
     });
+
+    const onNotificationSettingsChanged = (): void => {
+      this._updateNotifications(this._lastMoments);
+    };
+    this._notifyOnSignalId = this._settings.connect(`changed::${KEY_NOTIFY_ON}`, onNotificationSettingsChanged);
+    this._notifyBeforeSignalId = this._settings.connect(`changed::${KEY_NOTIFY_BEFORE}`, onNotificationSettingsChanged);
+    this._notifyBeforeMinutesSignalId = this._settings.connect(`changed::${KEY_NOTIFY_BEFORE_MINUTES}`, onNotificationSettingsChanged);
 
     this._refresh();
     this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 60, () => {
@@ -143,6 +165,22 @@ export default class YukSholatExtension extends Extension {
       this._settings.disconnect(this._panelPositionSignalId);
       this._panelPositionSignalId = undefined;
     }
+    if (this._notifyOnSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._notifyOnSignalId);
+      this._notifyOnSignalId = undefined;
+    }
+    if (this._notifyBeforeSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._notifyBeforeSignalId);
+      this._notifyBeforeSignalId = undefined;
+    }
+    if (this._notifyBeforeMinutesSignalId !== undefined && this._settings) {
+      this._settings.disconnect(this._notifyBeforeMinutesSignalId);
+      this._notifyBeforeMinutesSignalId = undefined;
+    }
+    if (this._notificationTimeoutId !== undefined) {
+      GLib.source_remove(this._notificationTimeoutId);
+      this._notificationTimeoutId = undefined;
+    }
     this._indicator?.destroy();
     this._indicator = undefined;
     this._label = undefined;
@@ -154,6 +192,9 @@ export default class YukSholatExtension extends Extension {
     this._lastFetchDate = undefined;
     this._fetchingTomorrowKey = undefined;
     this._tomorrowRetryCount = 0;
+    this._notified.clear();
+    this._notifiedDateKey = undefined;
+    this._lastMoments = [];
     if (this._tomorrowRetryId !== undefined) {
       GLib.source_remove(this._tomorrowRetryId);
       this._tomorrowRetryId = undefined;
@@ -167,6 +208,97 @@ export default class YukSholatExtension extends Extension {
 
   private _getPanelPosition(): PanelPosition {
     return normalizePanelPosition(this._settings?.get_string(KEY_PANEL_POSITION));
+  }
+
+  private _getNotifyBeforeMinutes(): number {
+    const raw = this._settings?.get_int(KEY_NOTIFY_BEFORE_MINUTES) ?? NOTIFY_BEFORE_MINUTES_DEFAULT;
+    return Math.max(NOTIFY_BEFORE_MINUTES_MIN, Math.min(NOTIFY_BEFORE_MINUTES_MAX, raw));
+  }
+
+  private _updateNotifications(moments: PrayerMoment[]): void {
+    this._lastMoments = moments;
+
+    const notifyOn = this._settings?.get_boolean(KEY_NOTIFY_ON) ?? false;
+    const notifyBefore = this._settings?.get_boolean(KEY_NOTIFY_BEFORE) ?? false;
+
+    const now = GLib.DateTime.new_now_local();
+    const dateKey = now.format('%Y-%m-%d') ?? '';
+    if (this._notifiedDateKey !== dateKey) {
+      this._notified.clear();
+      this._notifiedDateKey = dateKey;
+    }
+
+    if (!notifyOn && !notifyBefore) {
+      this._disarmNotifications();
+      return;
+    }
+
+    const minutes = this._getNotifyBeforeMinutes();
+    let nextAt = Number.POSITIVE_INFINITY;
+    let nextKey: string | undefined;
+    let nextMoment: PrayerMoment | undefined;
+    let nextKind: NotificationKind | undefined;
+
+    for (const moment of moments) {
+      const atUnix = moment.time.to_unix();
+      const dateMomentKey = moment.time.format('%Y-%m-%d') ?? '';
+      const candidates: Array<{ key: string; at: number; kind: NotificationKind }> = [];
+      if (notifyOn) {
+        candidates.push({ key: `${dateMomentKey}:${moment.key}:on`, at: atUnix, kind: 'at' });
+      }
+      if (notifyBefore) {
+        candidates.push({ key: `${dateMomentKey}:${moment.key}:before`, at: atUnix - minutes * 60, kind: 'before' });
+      }
+      for (const candidate of candidates) {
+        if (candidate.at <= now.to_unix()) continue;
+        if (this._notified.has(candidate.key)) continue;
+        if (candidate.at < nextAt) {
+          nextAt = candidate.at;
+          nextKey = candidate.key;
+          nextMoment = moment;
+          nextKind = candidate.kind;
+        }
+      }
+    }
+
+    if (!nextKey || !nextMoment || !nextKind) {
+      this._disarmNotifications();
+      return;
+    }
+
+    const armedKey = nextKey;
+    const armedMoment = nextMoment;
+    const armedKind = nextKind;
+    const armedAt = nextAt;
+    const delay = Math.max(1, nextAt - now.to_unix());
+    this._disarmNotifications();
+    this._notificationTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
+      this._notificationTimeoutId = undefined;
+      const elapsed = GLib.DateTime.new_now_local().to_unix() - armedAt;
+      if (elapsed <= 30) {
+        this._notified.add(armedKey);
+        this._fireNotification(armedMoment, armedKind);
+      } else {
+        this.getLogger().log(`yuk-sholat: skipped stale notification for ${armedMoment.key} (fired ${elapsed}s late)`);
+      }
+      this._updateNotifications(this._lastMoments);
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  private _disarmNotifications(): void {
+    if (this._notificationTimeoutId !== undefined) {
+      GLib.source_remove(this._notificationTimeoutId);
+      this._notificationTimeoutId = undefined;
+    }
+  }
+
+  private _fireNotification(moment: PrayerMoment, kind: NotificationKind): void {
+    const lang = this._getLang();
+    const title = moment.label;
+    const body = notificationBody(kind, moment.label, this._getNotifyBeforeMinutes(), moment.timeStr, lang);
+    Main.notify(title, body);
+    this.getLogger().log(`yuk-sholat: notification sent (${kind}) for ${moment.key} at ${moment.timeStr}`);
   }
 
   private _createIndicator(): void {
@@ -273,6 +405,7 @@ export default class YukSholatExtension extends Extension {
       this._menuHeader!.visible = true;
       if (this._headerSeparator) this._headerSeparator.visible = true;
       this._clearPrayerTimes();
+      this._disarmNotifications();
       return;
     }
 
@@ -306,6 +439,7 @@ export default class YukSholatExtension extends Extension {
           this._label!.text = _('Sholat');
           this._setHeaderText(showCity ? cityName || _('Retrying…') : _('Retrying…'));
           this._clearPrayerTimes();
+          this._disarmNotifications();
           this._scheduleRetry();
           return;
         }
@@ -313,6 +447,7 @@ export default class YukSholatExtension extends Extension {
         this._label!.text = _('Sholat');
         this._setHeaderText(showCity ? cityName || _('Error') : _('Error'));
         this._clearPrayerTimes();
+        this._disarmNotifications();
       });
   }
 
@@ -336,6 +471,7 @@ export default class YukSholatExtension extends Extension {
       const showCity = this._settings?.get_boolean(KEY_SHOW_CITY) ?? true;
       this._setHeaderText(showCity ? cityName || jadwal.kabko : '');
       this._clearPrayerTimes();
+      this._disarmNotifications();
       return;
     }
 
@@ -347,6 +483,7 @@ export default class YukSholatExtension extends Extension {
       this._label!.text = `${nextPrayer.label} ${countdown}`;
       this._setHeaderText(this._formatHeader(entry, cityName || jadwal.kabko));
       this._updatePrayerRows(moments);
+      this._updateNotifications(moments);
       return;
     }
 
@@ -375,6 +512,7 @@ export default class YukSholatExtension extends Extension {
       this._setHeaderText(showCity ? cityName : '');
     }
     this._updatePrayerRows(tomorrowMoments);
+    this._updateNotifications(tomorrowMoments);
   }
 
   private _fetchTomorrow(cityName: string, tomorrowKey: string): void {

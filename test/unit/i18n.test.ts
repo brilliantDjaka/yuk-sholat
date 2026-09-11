@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { normalizeLang, labelFor, formatTanggal, type Lang, type PrayerKey } from '../../src/i18n.js';
+import { normalizeLang, labelFor, formatTanggal, notificationBody, type Lang, type PrayerKey } from '../../src/i18n.js';
 
 const PRAYER_KEYS: PrayerKey[] = ['imsak', 'subuh', 'terbit', 'dhuha', 'dzuhur', 'ashar', 'maghrib', 'isya'];
 const DAY_ALIASES = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Ahad', 'Minggu'];
@@ -86,6 +86,29 @@ describe('i18n — formatTanggal', () => {
   });
 });
 
+describe('i18n — notificationBody', () => {
+  test('en "at" message', () => {
+    assert.equal(notificationBody('at', 'Dhuhr', 10, '12:00', 'en'), 'Time for Dhuhr — 12:00');
+  });
+
+  test('en "before" message', () => {
+    assert.equal(notificationBody('before', 'Dhuhr', 10, '12:00', 'en'), 'Dhuhr in 10 minutes — 12:00');
+  });
+
+  test('id "at" message', () => {
+    assert.equal(notificationBody('at', 'Zuhur', 10, '12:00', 'id'), 'Waktu Zuhur — 12:00');
+  });
+
+  test('id "before" message', () => {
+    assert.equal(notificationBody('before', 'Zuhur', 15, '12:00', 'id'), 'Zuhur dalam 15 menit — 12:00');
+  });
+
+  test('substitutes every placeholder', () => {
+    assert.ok(!notificationBody('before', 'Isha', 30, '18:30', 'id').includes('{'));
+    assert.ok(!notificationBody('at', 'Isha', 30, '18:30', 'en').includes('{'));
+  });
+});
+
 describe('i18n — locale JSON completeness', () => {
   for (const lang of ['en', 'id'] as Lang[]) {
     test(`${lang}.json has every PrayerKey`, () => {
@@ -103,6 +126,25 @@ describe('i18n — locale JSON completeness', () => {
       for (const day of DAY_ALIASES) {
         assert.ok(data.days[day] !== undefined, `${lang}.json missing days.${day}`);
       }
+    });
+
+    test(`${lang}.json has notification templates`, () => {
+      const raw = fs.readFileSync(`src/locales/${lang}.json`, 'utf-8');
+      const data = JSON.parse(raw) as {
+        notifications?: { at?: string; before?: string };
+      };
+      assert.equal(typeof data.notifications?.at, 'string', `${lang}.json missing notifications.at`);
+      assert.equal(typeof data.notifications?.before, 'string', `${lang}.json missing notifications.before`);
+      for (const key of ['{prayer}', '{time}']) {
+        assert.ok(
+          data.notifications!.at!.includes(key) && data.notifications!.before!.includes(key),
+          `${lang}.json notification templates must contain ${key}`,
+        );
+      }
+      assert.ok(
+        data.notifications!.before!.includes('{minutes}'),
+        `${lang}.json notifications.before must contain {minutes}`,
+      );
     });
   }
 

@@ -19,6 +19,11 @@ const KEY_LANGUAGE = 'language';
 const KEY_SHOW_CITY = 'show-city';
 const KEY_SHOW_CALENDAR = 'show-calendar';
 const KEY_PANEL_POSITION = 'panel-position';
+const KEY_NOTIFY_ON = 'notify-on-prayer';
+const KEY_NOTIFY_BEFORE = 'notify-before-prayer';
+const KEY_NOTIFY_BEFORE_MINUTES = 'notify-before-prayer-minutes';
+const NOTIFY_BEFORE_MINUTES_MIN = 1;
+const NOTIFY_BEFORE_MINUTES_MAX = 120;
 
 const PANEL_POSITIONS = ['left', 'center', 'right'] as const;
 type PanelPosition = (typeof PANEL_POSITIONS)[number];
@@ -113,6 +118,52 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     displayGroup.add(positionRow);
 
     page.add(displayGroup);
+
+    const notifyGroup = new Adw.PreferencesGroup({ title: _('Notifications') });
+
+    const notifyOnRow = new Adw.SwitchRow({
+      title: _('Notify at prayer time'),
+      subtitle: _('Show a notification when each prayer time arrives'),
+      active: this._settings.get_boolean(KEY_NOTIFY_ON),
+    });
+    notifyOnRow.connect('notify::active', () => {
+      this._settings!.set_boolean(KEY_NOTIFY_ON, notifyOnRow.active);
+    });
+    notifyGroup.add(notifyOnRow);
+
+    const notifyBeforeRow = new Adw.SwitchRow({
+      title: _('Notify before prayer time'),
+      subtitle: _('Show a notification before each prayer time'),
+      active: this._settings.get_boolean(KEY_NOTIFY_BEFORE),
+    });
+
+    const notifyBeforeAdjustment = new Gtk.Adjustment({
+      lower: NOTIFY_BEFORE_MINUTES_MIN,
+      upper: NOTIFY_BEFORE_MINUTES_MAX,
+      value: this._settings.get_int(KEY_NOTIFY_BEFORE_MINUTES),
+      step_increment: 1,
+      page_increment: 5,
+    });
+    notifyBeforeAdjustment.connect('value-changed', () => {
+      this._settings!.set_int(KEY_NOTIFY_BEFORE_MINUTES, Math.round(notifyBeforeAdjustment.value));
+    });
+    const notifyBeforeMinutesRow = new Adw.SpinRow({
+      title: _('Minutes before prayer'),
+      subtitle: _('How many minutes before each prayer time to notify'),
+      adjustment: notifyBeforeAdjustment,
+      climb_rate: 1,
+      digits: 0,
+    });
+    notifyBeforeMinutesRow.visible = notifyBeforeRow.active;
+
+    notifyBeforeRow.connect('notify::active', () => {
+      this._settings!.set_boolean(KEY_NOTIFY_BEFORE, notifyBeforeRow.active);
+      notifyBeforeMinutesRow.visible = notifyBeforeRow.active;
+    });
+    notifyGroup.add(notifyBeforeRow);
+    notifyGroup.add(notifyBeforeMinutesRow);
+
+    page.add(notifyGroup);
     window.add(page);
 
     this._settings.connect(`changed::${KEY_SHOW_CITY}`, () => {
@@ -129,6 +180,24 @@ export default class YukSholatPreferences extends ExtensionPreferences {
       const pos = normalizePanelPosition(this._settings!.get_string(KEY_PANEL_POSITION));
       const idx = PANEL_POSITIONS.indexOf(pos);
       if (positionRow.selected !== idx) positionRow.set_selected(idx);
+    });
+
+    this._settings.connect(`changed::${KEY_NOTIFY_ON}`, () => {
+      const active = this._settings!.get_boolean(KEY_NOTIFY_ON);
+      if (notifyOnRow.active !== active) notifyOnRow.active = active;
+    });
+
+    this._settings.connect(`changed::${KEY_NOTIFY_BEFORE}`, () => {
+      const active = this._settings!.get_boolean(KEY_NOTIFY_BEFORE);
+      if (notifyBeforeRow.active !== active) {
+        notifyBeforeRow.active = active;
+        notifyBeforeMinutesRow.visible = active;
+      }
+    });
+
+    this._settings.connect(`changed::${KEY_NOTIFY_BEFORE_MINUTES}`, () => {
+      const value = this._settings!.get_int(KEY_NOTIFY_BEFORE_MINUTES);
+      if (notifyBeforeAdjustment.value !== value) notifyBeforeAdjustment.value = value;
     });
 
     this._settings.connect(`changed::${KEY_CITY_ID}`, () => {

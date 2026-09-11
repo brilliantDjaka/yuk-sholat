@@ -23,5 +23,9 @@
     "hour": "j",
     "minute": "m",
     "minutes": "menit"
+  },
+  "notifications": {
+    "at": "Waktu {prayer} — {time}",
+    "before": "{prayer} dalam {minutes} menit — {time}"
   }
 }

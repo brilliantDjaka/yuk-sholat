@@ -10,6 +10,7 @@ type Catalog = {
   prayers: Record<PrayerKey, string>;
   days: Record<string, string>;
   timer: { hour: string; minute: string; minutes: string };
+  notifications: { at: string; before: string };
 };
 
 const CATALOG: Record<Lang, Catalog> = { en: en as Catalog, id: id as Catalog };
@@ -40,4 +41,22 @@ export function formatDuration(totalSeconds: number, lang: Lang): string {
     return `${hours}${t.hour}:${minutes}${t.minute}`;
   }
   return `${minutes}${t.minutes}`;
+}
+
+export type NotificationKind = 'at' | 'before';
+
+export function notificationBody(
+  kind: NotificationKind,
+  prayer: string,
+  minutes: number,
+  timeStr: string,
+  lang: Lang,
+): string {
+  const en = CATALOG.en.notifications;
+  const n = CATALOG[lang]?.notifications ?? en;
+  const template = n[kind] ?? en[kind];
+  return template
+    .replaceAll('{prayer}', prayer)
+    .replaceAll('{minutes}', String(minutes))
+    .replaceAll('{time}', timeStr);
 }

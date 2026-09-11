@@ -31,5 +31,20 @@
       <summary>Panel position</summary>
       <description>Where to place the indicator in the top bar. One of 'left', 'center', or 'right'.</description>
     </key>
+    <key name="notify-on-prayer" type="b">
+      <default>false</default>
+      <summary>Show notification at prayer time</summary>
+      <description>Whether to show a notification when each prayer time arrives.</description>
+    </key>
+    <key name="notify-before-prayer" type="b">
+      <default>false</default>
+      <summary>Show notification before prayer time</summary>
+      <description>Whether to show a notification before each prayer time.</description>
+    </key>
+    <key name="notify-before-prayer-minutes" type="i">
+      <default>10</default>
+      <summary>Minutes before prayer for the pre-prayer notification</summary>
+      <description>How many minutes before each prayer time the pre-prayer notification is shown. Clamped to 1-120 by the extension and the preferences UI.</description>
+    </key>
   </schema>
 </schemalist>
