@@ -3,6 +3,9 @@
 /dist/
 /node_modules/
 
+# EGO submission package (generated from the installed extension dir)
+/yuk-sholat.zip
+
 # Devbox
 /.devbox/
 

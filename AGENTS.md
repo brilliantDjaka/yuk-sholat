@@ -166,8 +166,15 @@ package.json and TS will silently fail to resolve it).
 ## Layout
 
 ```
-src/          TypeScript sources (extension.ts, prefs.ts, api/…)
+src/          TypeScript sources
+  extension.ts  shell-process entry point (kept small; indicator + lifecycle)
+  prefs.ts      preferences-process entry point (Adw UI + city search)
+  common.ts     shared pure helpers (panel position, notify-minutes bounds)
+  prayer.ts     pure prayer math (parseMoments/computeNextPrayer, no GI)
+  i18n.ts       locale catalogs + formatting
+  notifications.ts  PrayerNotifications (owns the notification timeout)
   api/        sholat.ts (pure-TS client, no GI imports) + soup-backend.ts (libsoup)
+  locales/    en.json / id.json
 dist/         esbuild output (extension.js, prefs.js) — installed by meson
 schemas/      GSettings schema XML and compiled gschemas.compiled
 build/        meson build dir ( Ninja )
@@ -206,6 +213,8 @@ Integration tests can be force-skipped: `YUK_SHOLAT_INTEGRATION=0 devbox run tes
   handling, response shapes), **update the tests to match** — add or adjust
   cases in `test/unit/sholat-client.test.ts` so the new behaviour is covered.
   Do not leave the test suite describing old behaviour.
+- **When you change `src/prayer.ts`** (moment parsing, next-prayer
+  selection), update `test/unit/prayer.test.ts` to match the new behaviour.
 - **When you add a new `SholatClient` method or change a response shape**,
   add a unit test for it (URL + happy path + at least one error path) and,
   if it hits a new endpoint, an integration test in

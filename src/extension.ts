@@ -1,7 +1,7 @@
 import St from 'gi://St';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
+import type Gio from 'gi://Gio';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -10,11 +10,18 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { SholatClient, SholatError, type JadwalEntry, type JadwalData } from './api/sholat.js';
 import { SoupHttpBackend } from './api/soup-backend.js';
-import { normalizeLang, labelFor, formatTanggal, formatDuration, notificationBody, type Lang, type PrayerKey, type NotificationKind } from './i18n.js';
+import {
+  NOTIFY_BEFORE_MINUTES_DEFAULT,
+  clampNotifyBeforeMinutes,
+  normalizePanelPosition,
+  type PanelPosition,
+} from './common.js';
+import { formatDuration, formatTanggal, labelFor, normalizeLang, type Lang, type PrayerKey } from './i18n.js';
+import { PrayerNotifications, type PrayerNotificationSettings } from './notifications.js';
+import { PRAYER_ORDER_KEYS, computeNextPrayer, parseMoments, type LocalDay, type PrayerMoment } from './prayer.js';
 
 const _ = (s: string): string => s;
 
-const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
 const KEY_CITY_ID = 'city-id';
 const KEY_CITY_NAME = 'city-name';
 const KEY_LANGUAGE = 'language';
@@ -24,33 +31,13 @@ const KEY_PANEL_POSITION = 'panel-position';
 const KEY_NOTIFY_ON = 'notify-on-prayer';
 const KEY_NOTIFY_BEFORE = 'notify-before-prayer';
 const KEY_NOTIFY_BEFORE_MINUTES = 'notify-before-prayer-minutes';
-const NOTIFY_BEFORE_MINUTES_MIN = 1;
-const NOTIFY_BEFORE_MINUTES_MAX = 120;
-const NOTIFY_BEFORE_MINUTES_DEFAULT = 10;
 
-type PanelPosition = 'left' | 'center' | 'right';
-
-function normalizePanelPosition(value: string | undefined): PanelPosition {
-  if (value === 'left' || value === 'center' || value === 'right') return value;
-  return 'right';
-}
-
-const PRAYER_ORDER_KEYS: readonly PrayerKey[] = [
-  'imsak',
-  'subuh',
-  'terbit',
-  'dhuha',
-  'dzuhur',
-  'ashar',
-  'maghrib',
-  'isya',
-] as const;
-
-interface PrayerMoment {
-  key: PrayerKey;
-  label: string;
-  time: GLib.DateTime;
-  timeStr: string;
+function localDayFor(date: GLib.DateTime): LocalDay {
+  return {
+    unixAt(hours: number, minutes: number): number {
+      return GLib.DateTime.new_local(date.get_year(), date.get_month(), date.get_day_of_month(), hours, minutes, 0).to_unix();
+    },
+  };
 }
 
 export default class YukSholatExtension extends Extension {
@@ -60,72 +47,65 @@ export default class YukSholatExtension extends Extension {
   private _headerSeparator?: PopupMenu.PopupSeparatorMenuItem;
   private _prayerRows = new Map<PrayerKey, PopupMenu.PopupMenuItem>();
   private _settings?: Gio.Settings;
-  private _client = new SholatClient(new SoupHttpBackend());
+  private _client?: SholatClient;
+  private _notifications?: PrayerNotifications;
+  private _signalIds: number[] = [];
   private _timeoutId?: number;
   private _retryTimeoutId?: number;
-  private _settingsSignalId?: number;
-  private _languageSignalId?: number;
-  private _showCitySignalId?: number;
-  private _showCalendarSignalId?: number;
-  private _panelPositionSignalId?: number;
-  private _notifyOnSignalId?: number;
-  private _notifyBeforeSignalId?: number;
-  private _notifyBeforeMinutesSignalId?: number;
-  private _notificationTimeoutId?: number;
-  private _notified = new Set<string>();
-  private _notifiedDateKey?: string;
-  private _lastMoments: PrayerMoment[] = [];
-  private _jadwal?: JadwalData;
-  private _fetchingTomorrowKey?: string;
   private _tomorrowRetryId?: number;
   private _tomorrowRetryCount = 0;
+  private _jadwal?: JadwalData;
+  private _fetchingTomorrowKey?: string;
   private _lastCityId?: string;
   private _lastFetchDate?: string;
 
   override enable(): void {
-    this._settings = this.getSettings(SCHEMA_ID);
+    this._settings = this.getSettings();
+    this._client = new SholatClient(new SoupHttpBackend());
+    this._notifications = new PrayerNotifications({
+      notify: (title, body) => Main.notify(title, body),
+      log: (message) => this.getLogger().log(`yuk-sholat: ${message}`),
+    });
 
     this._createIndicator();
 
-    this._settingsSignalId = this._settings.connect(`changed::${KEY_CITY_ID}`, () => {
+    const settings = this._settings;
+
+    this._signalIds.push(settings.connect(`changed::${KEY_CITY_ID}`, () => {
       this._lastFetchDate = undefined;
       this._fetchingTomorrowKey = undefined;
       this._tomorrowRetryCount = 0;
-      this._notified.clear();
-      this._notifiedDateKey = undefined;
-      if (this._tomorrowRetryId !== undefined) {
-        GLib.source_remove(this._tomorrowRetryId);
-        this._tomorrowRetryId = undefined;
-      }
+      this._notifications?.reset();
+      this._cancelTomorrowRetry();
       this._optimisticCityUpdate();
       this._refresh();
-    });
+    }));
 
-    this._languageSignalId = this._settings.connect(`changed::${KEY_LANGUAGE}`, () => {
+    this._signalIds.push(settings.connect(`changed::${KEY_LANGUAGE}`, () => {
       if (this._jadwal && this._lastCityId) {
         const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
         this._updateDisplay(this._jadwal, GLib.DateTime.new_now_local(), cityName);
       } else {
         this._clearPrayerTimes();
       }
-    });
+    }));
 
-    this._showCitySignalId = this._settings.connect(`changed::${KEY_SHOW_CITY}`, () => {
+    const onDisplaySettingsChanged = (): void => {
       this._rerenderHeader();
-    });
-    this._showCalendarSignalId = this._settings.connect(`changed::${KEY_SHOW_CALENDAR}`, () => {
-      this._rerenderHeader();
-    });
-    this._panelPositionSignalId = this._settings.connect(`changed::${KEY_PANEL_POSITION}`, () => {
+    };
+    this._signalIds.push(settings.connect(`changed::${KEY_SHOW_CITY}`, onDisplaySettingsChanged));
+    this._signalIds.push(settings.connect(`changed::${KEY_SHOW_CALENDAR}`, onDisplaySettingsChanged));
+
+    this._signalIds.push(settings.connect(`changed::${KEY_PANEL_POSITION}`, () => {
       this._repositionIndicator();
-    });
+    }));
 
     const onNotificationSettingsChanged = (): void => {
-      this._updateNotifications(this._lastMoments);
+      this._notifications?.refresh();
     };
-    this._notifyOnSignalId = this._settings.connect(`changed::${KEY_NOTIFY_ON}`, onNotificationSettingsChanged);
-    this._notifyBeforeSignalId = this._settings.connect(`changed::${KEY_NOTIFY_BEFORE}`, onNotificationSettingsChanged);
-    this._notifyBeforeMinutesSignalId = this._settings.connect(`changed::${KEY_NOTIFY_BEFORE_MINUTES}`, onNotificationSettingsChanged);
+    this._signalIds.push(settings.connect(`changed::${KEY_NOTIFY_ON}`, onNotificationSettingsChanged));
+    this._signalIds.push(settings.connect(`changed::${KEY_NOTIFY_BEFORE}`, onNotificationSettingsChanged));
+    this._signalIds.push(settings.connect(`changed::${KEY_NOTIFY_BEFORE_MINUTES}`, onNotificationSettingsChanged));
 
     this._refresh();
     this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 60, () => {
@@ -145,42 +125,15 @@ export default class YukSholatExtension extends Extension {
       GLib.source_remove(this._retryTimeoutId);
       this._retryTimeoutId = undefined;
     }
-    if (this._settingsSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._settingsSignalId);
-      this._settingsSignalId = undefined;
+    this._cancelTomorrowRetry();
+    for (const id of this._signalIds) {
+      this._settings?.disconnect(id);
     }
-    if (this._languageSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._languageSignalId);
-      this._languageSignalId = undefined;
-    }
-    if (this._showCitySignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._showCitySignalId);
-      this._showCitySignalId = undefined;
-    }
-    if (this._showCalendarSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._showCalendarSignalId);
-      this._showCalendarSignalId = undefined;
-    }
-    if (this._panelPositionSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._panelPositionSignalId);
-      this._panelPositionSignalId = undefined;
-    }
-    if (this._notifyOnSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._notifyOnSignalId);
-      this._notifyOnSignalId = undefined;
-    }
-    if (this._notifyBeforeSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._notifyBeforeSignalId);
-      this._notifyBeforeSignalId = undefined;
-    }
-    if (this._notifyBeforeMinutesSignalId !== undefined && this._settings) {
-      this._settings.disconnect(this._notifyBeforeMinutesSignalId);
-      this._notifyBeforeMinutesSignalId = undefined;
-    }
-    if (this._notificationTimeoutId !== undefined) {
-      GLib.source_remove(this._notificationTimeoutId);
-      this._notificationTimeoutId = undefined;
-    }
+    this._signalIds = [];
+    this._notifications?.destroy();
+    this._notifications = undefined;
+    this._client = undefined;
+    this._settings = undefined;
     this._indicator?.destroy();
     this._indicator = undefined;
     this._label = undefined;
@@ -192,13 +145,6 @@ export default class YukSholatExtension extends Extension {
     this._lastFetchDate = undefined;
     this._fetchingTomorrowKey = undefined;
     this._tomorrowRetryCount = 0;
-    this._notified.clear();
-    this._notifiedDateKey = undefined;
-    this._lastMoments = [];
-    if (this._tomorrowRetryId !== undefined) {
-      GLib.source_remove(this._tomorrowRetryId);
-      this._tomorrowRetryId = undefined;
-    }
     this.getLogger().log('yuk-sholat: disabled');
   }
 
@@ -212,93 +158,24 @@ export default class YukSholatExtension extends Extension {
 
   private _getNotifyBeforeMinutes(): number {
     const raw = this._settings?.get_int(KEY_NOTIFY_BEFORE_MINUTES) ?? NOTIFY_BEFORE_MINUTES_DEFAULT;
-    return Math.max(NOTIFY_BEFORE_MINUTES_MIN, Math.min(NOTIFY_BEFORE_MINUTES_MAX, raw));
+    return clampNotifyBeforeMinutes(raw);
   }
 
-  private _updateNotifications(moments: PrayerMoment[]): void {
-    this._lastMoments = moments;
-
-    const notifyOn = this._settings?.get_boolean(KEY_NOTIFY_ON) ?? false;
-    const notifyBefore = this._settings?.get_boolean(KEY_NOTIFY_BEFORE) ?? false;
-
-    const now = GLib.DateTime.new_now_local();
-    const dateKey = now.format('%Y-%m-%d') ?? '';
-    if (this._notifiedDateKey !== dateKey) {
-      this._notified.clear();
-      this._notifiedDateKey = dateKey;
-    }
-
-    if (!notifyOn && !notifyBefore) {
-      this._disarmNotifications();
-      return;
-    }
-
-    const minutes = this._getNotifyBeforeMinutes();
-    let nextAt = Number.POSITIVE_INFINITY;
-    let nextKey: string | undefined;
-    let nextMoment: PrayerMoment | undefined;
-    let nextKind: NotificationKind | undefined;
-
-    for (const moment of moments) {
-      const atUnix = moment.time.to_unix();
-      const dateMomentKey = moment.time.format('%Y-%m-%d') ?? '';
-      const candidates: Array<{ key: string; at: number; kind: NotificationKind }> = [];
-      if (notifyOn) {
-        candidates.push({ key: `${dateMomentKey}:${moment.key}:on`, at: atUnix, kind: 'at' });
-      }
-      if (notifyBefore) {
-        candidates.push({ key: `${dateMomentKey}:${moment.key}:before`, at: atUnix - minutes * 60, kind: 'before' });
-      }
-      for (const candidate of candidates) {
-        if (candidate.at <= now.to_unix()) continue;
-        if (this._notified.has(candidate.key)) continue;
-        if (candidate.at < nextAt) {
-          nextAt = candidate.at;
-          nextKey = candidate.key;
-          nextMoment = moment;
-          nextKind = candidate.kind;
-        }
-      }
-    }
-
-    if (!nextKey || !nextMoment || !nextKind) {
-      this._disarmNotifications();
-      return;
-    }
-
-    const armedKey = nextKey;
-    const armedMoment = nextMoment;
-    const armedKind = nextKind;
-    const armedAt = nextAt;
-    const delay = Math.max(1, nextAt - now.to_unix());
-    this._disarmNotifications();
-    this._notificationTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
-      this._notificationTimeoutId = undefined;
-      const elapsed = GLib.DateTime.new_now_local().to_unix() - armedAt;
-      if (elapsed <= 30) {
-        this._notified.add(armedKey);
-        this._fireNotification(armedMoment, armedKind);
-      } else {
-        this.getLogger().log(`yuk-sholat: skipped stale notification for ${armedMoment.key} (fired ${elapsed}s late)`);
-      }
-      this._updateNotifications(this._lastMoments);
-      return GLib.SOURCE_REMOVE;
+  private _notificationSettings(): () => PrayerNotificationSettings {
+    return () => ({
+      notifyOn: this._settings?.get_boolean(KEY_NOTIFY_ON) ?? false,
+      notifyBefore: this._settings?.get_boolean(KEY_NOTIFY_BEFORE) ?? false,
+      beforeMinutes: this._getNotifyBeforeMinutes(),
+      lang: this._getLang(),
     });
   }
 
-  private _disarmNotifications(): void {
-    if (this._notificationTimeoutId !== undefined) {
-      GLib.source_remove(this._notificationTimeoutId);
-      this._notificationTimeoutId = undefined;
-    }
+  private _updateNotifications(moments: PrayerMoment[]): void {
+    this._notifications?.arm(moments, this._notificationSettings());
   }
 
-  private _fireNotification(moment: PrayerMoment, kind: NotificationKind): void {
-    const lang = this._getLang();
-    const title = moment.label;
-    const body = notificationBody(kind, moment.label, this._getNotifyBeforeMinutes(), moment.timeStr, lang);
-    Main.notify(title, body);
-    this.getLogger().log(`yuk-sholat: notification sent (${kind}) for ${moment.key} at ${moment.timeStr}`);
+  private _disarmNotifications(): void {
+    this._notifications?.disarm();
   }
 
   private _createIndicator(): void {
@@ -396,6 +273,9 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _refresh(): void {
+    const client = this._client;
+    if (!client) return;
+
     const cityId = this._settings?.get_string(KEY_CITY_ID) ?? '';
     const cityName = this._settings?.get_string(KEY_CITY_NAME) ?? '';
 
@@ -417,15 +297,17 @@ export default class YukSholatExtension extends Extension {
       return;
     }
 
-    this._client
+    client
       .getJadwalToday(cityId)
       .then((jadwal) => {
+        if (!this._client) return;
         this._jadwal = jadwal;
         this._lastCityId = cityId;
         this._lastFetchDate = today;
         this._updateDisplay(jadwal, GLib.DateTime.new_now_local(), cityName);
       })
       .catch((err: unknown) => {
+        if (!this._client) return;
         const message = err instanceof Error ? err.message : String(err);
         this.getLogger().error(`yuk-sholat: refresh failed: ${message}`);
 
@@ -475,12 +357,13 @@ export default class YukSholatExtension extends Extension {
       return;
     }
 
-    const moments = this._parseMoments(entry, now);
-    const { nextPrayer, nextTime, timeUntilSeconds } = this._computeNextPrayer(moments, now);
+    const lang = this._getLang();
+    const moments = parseMoments(entry, localDayFor(now), lang);
+    const next = computeNextPrayer(moments, now.to_unix());
 
-    if (nextPrayer && nextTime) {
-      const countdown = this._formatDuration(timeUntilSeconds);
-      this._label!.text = `${nextPrayer.label} ${countdown}`;
+    if (next) {
+      const countdown = formatDuration(next.secondsUntil, lang);
+      this._label!.text = `${next.moment.label} ${countdown}`;
       this._setHeaderText(this._formatHeader(entry, cityName || jadwal.kabko));
       this._updatePrayerRows(moments);
       this._updateNotifications(moments);
@@ -491,6 +374,7 @@ export default class YukSholatExtension extends Extension {
     const tomorrowKey = tomorrow?.format('%Y-%m-%d') ?? '';
     const tomorrowEntry = jadwal.jadwal[tomorrowKey];
     if (tomorrowEntry) {
+      // `tomorrow` is non-null whenever `tomorrowKey` resolved an entry.
       this._showNextFajr(tomorrowEntry, tomorrow!, cityName || jadwal.kabko);
       return;
     }
@@ -500,10 +384,11 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _showNextFajr(tomorrowEntry: JadwalEntry, tomorrow: GLib.DateTime, cityName: string): void {
-    const tomorrowMoments = this._parseMoments(tomorrowEntry, tomorrow);
+    const lang = this._getLang();
+    const tomorrowMoments = parseMoments(tomorrowEntry, localDayFor(tomorrow), lang);
     const fajr = tomorrowMoments.find((m) => m.key === 'subuh');
     if (fajr) {
-      const countdown = this._formatDuration(fajr.time.to_unix() - GLib.DateTime.new_now_local().to_unix());
+      const countdown = formatDuration(fajr.timeUnix - GLib.DateTime.new_now_local().to_unix(), lang);
       this._label!.text = `${fajr.label} ${countdown}`;
       this._setHeaderText(this._formatHeader(tomorrowEntry, cityName));
     } else {
@@ -516,17 +401,18 @@ export default class YukSholatExtension extends Extension {
   }
 
   private _fetchTomorrow(cityName: string, tomorrowKey: string): void {
+    const client = this._client;
+    if (!client) return;
+
     this._fetchingTomorrowKey = tomorrowKey;
     const cityId = this._settings?.get_string(KEY_CITY_ID) ?? '';
-    this._client
+    client
       .getJadwalByDate(cityId, tomorrowKey)
       .then((jadwal) => {
+        if (!this._client) return;
         this._fetchingTomorrowKey = undefined;
         this._tomorrowRetryCount = 0;
-        if (this._tomorrowRetryId !== undefined) {
-          GLib.source_remove(this._tomorrowRetryId);
-          this._tomorrowRetryId = undefined;
-        }
+        this._cancelTomorrowRetry();
         const entry = jadwal.jadwal[tomorrowKey];
         if (entry) {
           if (this._jadwal) {
@@ -545,14 +431,21 @@ export default class YukSholatExtension extends Extension {
         this._fetchingTomorrowKey = undefined;
         const message = err instanceof Error ? err.message : String(err);
         this.getLogger().error(`yuk-sholat: tomorrow fetch failed: ${message}`);
-        this._scheduleTomorrowRetry(cityName, tomorrowKey);
+        if (this._client) {
+          this._scheduleTomorrowRetry(cityName, tomorrowKey);
+        }
       });
   }
 
-  private _scheduleTomorrowRetry(cityName: string, tomorrowKey: string): void {
+  private _cancelTomorrowRetry(): void {
     if (this._tomorrowRetryId !== undefined) {
       GLib.source_remove(this._tomorrowRetryId);
+      this._tomorrowRetryId = undefined;
     }
+  }
+
+  private _scheduleTomorrowRetry(cityName: string, tomorrowKey: string): void {
+    this._cancelTomorrowRetry();
     this._tomorrowRetryCount += 1;
     const delay = Math.min(60, 10 * this._tomorrowRetryCount);
     this._tomorrowRetryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
@@ -566,45 +459,6 @@ export default class YukSholatExtension extends Extension {
       this._fetchTomorrow(cityName, tomorrowKey);
       return GLib.SOURCE_REMOVE;
     });
-  }
-
-  private _parseMoments(entry: JadwalEntry, now: GLib.DateTime): PrayerMoment[] {
-    const result: PrayerMoment[] = [];
-    const lang = this._getLang();
-    for (const key of PRAYER_ORDER_KEYS) {
-      const label = labelFor(key, lang);
-      const timeStr = entry[key as keyof JadwalEntry] as string | undefined;
-      if (!timeStr) continue;
-      const [hours, minutes] = timeStr.split(':').map(Number);
-      if (Number.isNaN(hours) || Number.isNaN(minutes)) continue;
-      const time = now.add_full(0, 0, 0, -now.get_hour() + hours, -now.get_minute() + minutes, -now.get_second()) ?? now;
-      result.push({ key, label, time, timeStr });
-    }
-    return result;
-  }
-
-  private _computeNextPrayer(
-    moments: PrayerMoment[],
-    now: GLib.DateTime,
-  ): { nextPrayer: PrayerMoment | null; nextTime: GLib.DateTime | null; timeUntilSeconds: number } {
-    let nextPrayer: PrayerMoment | null = null;
-    let nextTime: GLib.DateTime | null = null;
-    let timeUntilSeconds = Number.POSITIVE_INFINITY;
-
-    for (const moment of moments) {
-      const diff = moment.time.to_unix() - now.to_unix();
-      if (diff >= -60 && diff < timeUntilSeconds) {
-        timeUntilSeconds = Math.max(0, diff);
-        nextPrayer = moment;
-        nextTime = moment.time;
-      }
-    }
-
-    return { nextPrayer, nextTime, timeUntilSeconds };
-  }
-
-  private _formatDuration(totalSeconds: number): string {
-    return formatDuration(totalSeconds, this._getLang());
   }
 
   private _formatHeader(entry: JadwalEntry, cityName: string): string {
@@ -667,5 +521,3 @@ export default class YukSholatExtension extends Extension {
     }
   }
 }
-
-void Gio;

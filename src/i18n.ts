@@ -20,7 +20,7 @@ export function normalizeLang(s: string): Lang {
 }
 
 export function labelFor(key: PrayerKey, lang: Lang): string {
-  return CATALOG[lang].prayers[key] ?? CATALOG.en.prayers[key] ?? key;
+  return CATALOG[lang].prayers[key] ?? key;
 }
 
 export function formatTanggal(tanggal: string, lang: Lang): string {
@@ -34,7 +34,7 @@ export function formatTanggal(tanggal: string, lang: Lang): string {
 }
 
 export function formatDuration(totalSeconds: number, lang: Lang): string {
-  const t = CATALOG[lang]?.timer ?? CATALOG.en.timer;
+  const t = CATALOG[lang].timer;
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   if (hours > 0) {
@@ -52,10 +52,8 @@ export function notificationBody(
   timeStr: string,
   lang: Lang,
 ): string {
-  const en = CATALOG.en.notifications;
-  const n = CATALOG[lang]?.notifications ?? en;
-  const template = n[kind] ?? en[kind];
-  return template
+  const n = CATALOG[lang].notifications;
+  return n[kind]
     .replaceAll('{prayer}', prayer)
     .replaceAll('{minutes}', String(minutes))
     .replaceAll('{time}', timeStr);

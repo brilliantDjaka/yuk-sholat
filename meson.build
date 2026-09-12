@@ -17,6 +17,7 @@ extensiondir = get_option('prefix') / 'share' / 'gnome-shell' / 'extensions' / u
 
 install_data(
   'metadata.json',
+  'icon.png',
   install_dir: extensiondir,
 )
 

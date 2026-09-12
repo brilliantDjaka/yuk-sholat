@@ -106,4 +106,8 @@ devbox run test:integration  # live API tests (auto-skip when offline)
 
 ## ⚖️ License
 
-GPL-3.0-or-later. *(License file coming soon.)*
+GPL-3.0-or-later (see [LICENSE](LICENSE)).
+
+## 🙏 Credits
+
+- Extension icon: [Mosque icons created by Icon Home - Flaticon](https://www.flaticon.com/free-icons/mosque)

@@ -16,6 +16,13 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts", "../src/api/sholat.ts", "../src/i18n.ts", "../globals.d.ts"],
+  "include": [
+    "**/*.ts",
+    "../src/api/sholat.ts",
+    "../src/common.ts",
+    "../src/i18n.ts",
+    "../src/prayer.ts",
+    "../globals.d.ts"
+  ],
   "exclude": ["node_modules", "../build", "../dist"]
 }

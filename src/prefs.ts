@@ -2,17 +2,16 @@ import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import GObject from 'gi://GObject';
 
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import { SholatClient, SholatError, type Location } from './api/sholat.js';
 import { SoupHttpBackend } from './api/soup-backend.js';
+import { NOTIFY_BEFORE_MINUTES_MAX, NOTIFY_BEFORE_MINUTES_MIN, PANEL_POSITIONS, normalizePanelPosition } from './common.js';
 import { normalizeLang, type Lang } from './i18n.js';
 
 const _ = (s: string): string => s;
 
-const SCHEMA_ID = 'org.gnome.shell.extensions.yuk-sholat';
 const KEY_CITY_ID = 'city-id';
 const KEY_CITY_NAME = 'city-name';
 const KEY_LANGUAGE = 'language';
@@ -22,25 +21,16 @@ const KEY_PANEL_POSITION = 'panel-position';
 const KEY_NOTIFY_ON = 'notify-on-prayer';
 const KEY_NOTIFY_BEFORE = 'notify-before-prayer';
 const KEY_NOTIFY_BEFORE_MINUTES = 'notify-before-prayer-minutes';
-const NOTIFY_BEFORE_MINUTES_MIN = 1;
-const NOTIFY_BEFORE_MINUTES_MAX = 120;
-
-const PANEL_POSITIONS = ['left', 'center', 'right'] as const;
-type PanelPosition = (typeof PANEL_POSITIONS)[number];
-
-function normalizePanelPosition(value: string | undefined): PanelPosition {
-  if (value === 'left' || value === 'center' || value === 'right') return value;
-  return 'right';
-}
 
 export default class YukSholatPreferences extends ExtensionPreferences {
   private _settings?: Gio.Settings;
-  private _client = new SholatClient(new SoupHttpBackend());
+  private _client?: SholatClient;
   private _searchTimeoutId?: number;
   private _resultCity = new WeakMap<Gtk.ListBoxRow, Location>();
 
   override fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
-    this._settings = this.getSettings(SCHEMA_ID);
+    this._settings = this.getSettings();
+    this._client = new SholatClient(new SoupHttpBackend());
 
     const page = new Adw.PreferencesPage({
       title: _('Yuk Sholat'),
@@ -62,8 +52,6 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     chooseButton.connect('clicked', () => this._openCityDialog(window, cityRow));
     cityRow.add_suffix(chooseButton);
     cityRow.set_activatable_widget(chooseButton);
-
-    void cityRow;
 
     group.add(cityRow);
 
@@ -112,7 +100,7 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     const currentPosition = normalizePanelPosition(this._settings.get_string(KEY_PANEL_POSITION));
     positionRow.set_selected(PANEL_POSITIONS.indexOf(currentPosition));
     positionRow.connect('notify::selected', () => {
-      const next = PANEL_POSITIONS[positionRow.selected] ?? 'right';
+      const next = PANEL_POSITIONS[positionRow.selected];
       this._settings!.set_string(KEY_PANEL_POSITION, next);
     });
     displayGroup.add(positionRow);
@@ -315,9 +303,11 @@ export default class YukSholatPreferences extends ExtensionPreferences {
     resultsList: Gtk.ListBox,
     statusRow: Adw.ActionRow,
   ): Promise<void> {
+    const client = this._client;
+    if (!client) return;
     let cities: Location[];
     try {
-      cities = await this._client.findCities(keyword);
+      cities = await client.findCities(keyword);
     } catch (err) {
       this._clearRows(resultsList, statusRow);
       statusRow.title =
@@ -379,5 +369,3 @@ export default class YukSholatPreferences extends ExtensionPreferences {
   }
 }
 
-void Gtk;
-void GObject;
