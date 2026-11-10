@@ -19,7 +19,7 @@
     }
   },
   "shell": {
-    "init": "echo 'yuk-sholat dev env ready (GNOME 50 host)'",
+    "init": "echo 'yuk-sholat dev env ready (GNOME 51 host)'",
     "scripts": {
       "bundle":  "node bundle.mjs",
       "build":   "node bundle.mjs && meson setup --reconfigure -Dprefix=$HOME/.local build && ninja -C build",

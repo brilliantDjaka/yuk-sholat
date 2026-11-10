@@ -11,7 +11,7 @@
 - **Live countdown** to the next prayer directly in the top bar — `Fajr 2h:45m`
 - **All 7 times** for the day: Imsak, Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha
 - **City search** in preferences — type-ahead search across all Indonesian kabupaten/kota
-- **GNOME 45 → 50** support
+- **GNOME 45 → 51** support
 
 ## 📸 Screenshots
 <img width="1181" height="462" alt="Screenshot From 2026-08-14 05-04-45" src="https://github.com/user-attachments/assets/1e91d957-ccb3-4b1a-b770-31776a904843" />
@@ -94,7 +94,7 @@ devbox run test:integration  # live API tests (auto-skip when offline)
 ## 🧩 How it works
 
 - **`src/api/sholat.ts`** — pure TypeScript client for the [myquran.com v3 API](https://api.myquran.com/v3/), with an injectable `HttpBackend` so tests run headless in Node.
-- **`src/api/soup-backend.ts`** — libsoup 3 transport (GJS has no `fetch` in GNOME Shell 50 — this is the correct approach).
+- **`src/api/soup-backend.ts`** — libsoup 3 transport (GJS has no `fetch` in GNOME Shell 50+ — this is the correct approach).
 - **`src/extension.ts`** — top-bar indicator + dropdown schedule and countdown logic.
 - **`src/prefs.ts`** — libadwaita preferences with type-ahead city search.
 
@@ -102,7 +102,7 @@ devbox run test:integration  # live API tests (auto-skip when offline)
 
 - [myquran.com API](https://api.myquran.com/v3/) — prayer times sourced from Kementerian Agama RI (official Indonesian government data)
 - [devbox](https://www.jetify.com/devbox) — reproducible dev toolchain
-- GNOME Shell 45–50, GJS, libsoup 3, libadwaita
+- GNOME Shell 45–51, GJS, libsoup 3, libadwaita
 
 ## ⚖️ License
 

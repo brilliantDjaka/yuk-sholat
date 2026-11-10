@@ -38,7 +38,7 @@ Install (build dir already configured):
 
 ## Run / reload in GNOME Shell
 
-Target: GNOME 45–50. Currently developed against GNOME Shell 50 (Wayland).
+Target: GNOME 45–51. Currently developed against GNOME Shell 51 (Wayland).
 
 ```bash
 # Enable the extension (registers it with the running Shell)
@@ -68,6 +68,23 @@ to reload extension code that has already been imported.
 > Note: `org.gnome.Shell.Eval` (used to be a way to hot-reload via DBus) is
 > disabled by default since GNOME 45 unless the shell is started with
 > `--unsafe-mode`. Do not rely on it.
+
+### Reloading metadata without a logout (`metadata.json` only)
+
+The Shell caches each extension's `metadata.json` in memory at scan time, so
+`gnome-extensions disable/enable` alone keeps reporting the **old**
+`shell-version`/`version` and a stale `State: OUT OF DATE` — even though the
+file on disk is correct. Toggling the version-validation key forces the Shell
+to re-read every `metadata.json` from disk and re-enable extensions:
+
+```bash
+gsettings set org.gnome.shell disable-extension-version-validation true
+gsettings set org.gnome.shell disable-extension-version-validation false
+```
+
+This refreshes **metadata only**. `js/ui/extensionSystem.js` loads the bundle
+with a plain `import(extensionJs.get_uri())`, so the ESM module cache still
+serves the old code — edited `extension.js` / `prefs.js` still need a logout.
 
 ## Verify it is loaded
 
@@ -112,7 +129,7 @@ in sync across `metadata.json`, `meson.build`, and any reload scripts.
 ## Notifications / GSettings gotchas
 
 - Use the **string** `Main.notify(title, body)` for extension notifications —
-  verified against `js/ui/main.js` in tags 45.0 through 50.0 (and matching the
+  verified against `js/ui/main.js` in tags 45.0 through 51.0 (and matching the
   `@girs/gnome-shell` typings). It posts a transient banner on the "System"
   source; there is no icon parameter in this API.
 - GSettings schema XML: `<key>` does **not** accept `<ranges>`, `<min>`, or
@@ -126,8 +143,8 @@ in sync across `metadata.json`, `meson.build`, and any reload scripts.
 
 ## HTTP / `fetch` gotcha
 
-GJS (SpiderMonkey) in GNOME Shell 50 does **NOT** expose a global `fetch`
-(nor `XMLHttpRequest`). Any code that calls `fetch()` will throw
+GJS (SpiderMonkey) in GNOME Shell 50+ (including 51) does **NOT** expose a
+global `fetch` (nor `XMLHttpRequest`). Any code that calls `fetch()` will throw
 `fetch is not defined` at runtime — both in the extension process
 (gnome-shell) and in the preferences process (a separate `gjs` instance).
 There is a stale comment in older revisions claiming GJS ships WHATWG Fetch;
@@ -159,9 +176,30 @@ const text = new TextDecoder().decode(bytes.get_data() ?? new Uint8Array());
 import '@girs/soup-3.0/ambient';   // declares `gi://Soup` and `gi://Soup?version=3.0`
 ```
 
-Note: the package exports are `@girs/soup-3.0/ambient`, **not**
-`@girs/soup-3.0/soup-3.0-ambient` (the latter is not in `exports` in
-package.json and TS will silently fail to resolve it).
+Note: every `@girs/*` package exposes its ambient declarations at
+`<pkg>/ambient` — e.g. `@girs/st-51/ambient`, `@girs/clutter-51/ambient`,
+`@girs/gtk-4.0/ambient`. Specifiers like `@girs/st-51/st-51-ambient` are not
+in `exports`; TypeScript **silently** fails to resolve them, and because
+`globals.d.ts` is a `.d.ts`, `skipLibCheck` hides the resulting error. Verify
+with:
+
+```bash
+node_modules/.bin/tsc --noEmit -p tsconfig.json --traceResolution \
+  | grep "@girs.*was not resolved"   # expect no output
+```
+
+## Typing gotchas (`@girs/*`)
+
+- All `@girs/*` packages must stay on the **same generator line** (currently
+  `5.6.0`). Mixing 4.x and 5.x installs two copies that both declare
+  `gi://GLib` / `gi://GObject`, and the type results become arbitrary.
+- `@girs/gnome-shell` tracks the GNOME major: `51.0.1` pulls `st-51`,
+  `clutter-51`, `mtk-51`, `meta-51`, `shell-51`. Bumping it alone (without
+  bumping the rest, and without updating `globals.d.ts` to the `-51` package
+  names) leaves the old ambients in place.
+- GNOME Shell 51 **rejects an `async disable()`** in extensions (“explicitly
+  disallow async disable() methods”). Keep `disable(): void` synchronous —
+  see `src/extension.ts`.
 
 ## Layout
 

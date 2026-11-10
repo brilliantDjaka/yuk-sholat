@@ -330,7 +330,7 @@
 <!-- ==================== HERO ==================== -->
 <header class="hero">
   <div class="hero-inner">
-    <div class="pill"><span class="dot"></span> GNOME Shell Extension · TypeScript · GNOME 45–50</div>
+    <div class="pill"><span class="dot"></span> GNOME Shell Extension · TypeScript · GNOME 45–51</div>
     <h1>yuk-sholat</h1>
     <p class="subtitle">
       A prayer-times (jadwal sholat) indicator for the GNOME Shell top panel,
@@ -340,10 +340,10 @@
     </p>
     <div class="meta-row">
       <span class="badge"><span class="k">uuid</span><span class="v">yuk-sholat@brilliantdjaka.my.id</span></span>
-      <span class="badge"><span class="k">version</span><span class="v">1</span></span>
+      <span class="badge"><span class="k">version</span><span class="v">2</span></span>
       <span class="badge"><span class="k">license</span><span class="v">GPL-3.0-or-later</span></span>
       <span class="badge"><span class="k">lang</span><span class="v">TypeScript (ESM)</span></span>
-      <span class="badge"><span class="k">target</span><span class="v">GJS · GNOME Shell 50</span></span>
+      <span class="badge"><span class="k">target</span><span class="v">GJS · GNOME Shell 51</span></span>
     </div>
   </div>
 </header>
@@ -799,11 +799,13 @@
     <table>
       <thead><tr><th>Package</th><th>Version</th><th>Purpose</th></tr></thead>
       <tbody>
-        <tr><td><code>@girs/gnome-shell</code></td><td>50.0.4</td><td>Type declarations for GNOME Shell 50 APIs (panel, popup menu, extension base class)</td></tr>
-        <tr><td><code>@girs/gjs</code></td><td>4.1.0</td><td>GJS runtime ambient types (SpiderMonkey globals)</td></tr>
-        <tr><td><code>@girs/adw-1</code></td><td>4.1.0</td><td>libadwaita 1 type declarations (preferences UI)</td></tr>
-        <tr><td><code>@girs/gtk-4.0</code></td><td>4.1.0</td><td>GTK 4 type declarations (ListBox, Button, etc.)</td></tr>
-        <tr><td><code>@girs/soup-3.0</code></td><td>^4.1.0</td><td>libsoup 3 type declarations (HTTP transport)</td></tr>
+        <tr><td><code>@girs/gnome-shell</code></td><td>51.0.1</td><td>Type declarations for GNOME Shell 51 APIs (panel, popup menu, extension base class)</td></tr>
+        <tr><td><code>@girs/st-51</code></td><td>5.6.0</td><td>St 51 type declarations (panel widgets, labels)</td></tr>
+        <tr><td><code>@girs/clutter-51</code></td><td>5.6.0</td><td>Clutter 51 type declarations (actor alignment)</td></tr>
+        <tr><td><code>@girs/gjs</code></td><td>5.6.0</td><td>GJS runtime ambient types (SpiderMonkey globals)</td></tr>
+        <tr><td><code>@girs/adw-1</code></td><td>5.6.0</td><td>libadwaita 1 type declarations (preferences UI)</td></tr>
+        <tr><td><code>@girs/gtk-4.0</code></td><td>5.6.0</td><td>GTK 4 type declarations (ListBox, Button, etc.)</td></tr>
+        <tr><td><code>@girs/soup-3.0</code></td><td>5.6.0</td><td>libsoup 3 type declarations (HTTP transport)</td></tr>
         <tr><td><code>@types/node</code></td><td>^26.2.0</td><td>Node.js types for the test suite</td></tr>
         <tr><td><code>esbuild</code></td><td>0.28.2</td><td>Bundler — TS → ESM JS for GJS</td></tr>
         <tr><td><code>typescript</code></td><td>5.9.3</td><td>Type checker (no emit — esbuild does the bundling)</td></tr>
@@ -849,7 +851,7 @@
   <div class="grid grid-2">
     <div class="callout danger">
       <div class="ctitle">No global fetch in GJS</div>
-      <p>GNOME Shell 50 (SpiderMonkey) does <strong>not</strong> expose <code>fetch</code> or <code>XMLHttpRequest</code>. Any <code>fetch()</code> call throws at runtime. Use <strong>libsoup 3</strong> (<code>gi://Soup</code>) instead — see <code>soup-backend.ts</code>.</p>
+      <p>GNOME Shell 50+ (including 51) does <strong>not</strong> expose <code>fetch</code> or <code>XMLHttpRequest</code>. Any <code>fetch()</code> call throws at runtime. Use <strong>libsoup 3</strong> (<code>gi://Soup</code>) instead — see <code>soup-backend.ts</code>.</p>
     </div>
     <div class="callout danger">
       <div class="ctitle">UUID must be lowercase</div>
@@ -857,7 +859,7 @@
     </div>
     <div class="callout">
       <div class="ctitle">@girs/soup-3.0 import path</div>
-      <p>The correct ambient import is <code>@girs/soup-3.0/ambient</code>, <strong>not</strong> <code>@girs/soup-3.0/soup-3.0-ambient</code> (the latter isn't in the package's <code>exports</code> and TS silently fails to resolve it).</p>
+      <p>The correct ambient import is <code>@girs/soup-3.0/ambient</code>, <strong>not</strong> <code>@girs/soup-3.0/soup-3.0-ambient</code> (the latter isn't in the package's <code>exports</code> and TS silently fails to resolve it). The same <code>&lt;pkg&gt;/ambient</code> rule applies to every <code>@girs/*</code> package.</p>
     </div>
     <div class="callout">
       <div class="ctitle">DEP0205 deprecation warning</div>

@@ -6,7 +6,7 @@
 // `./soup-backend.ts` and is wired in at runtime by `extension.ts` /
 // `prefs.ts` via `new SholatClient(new SoupHttpBackend())`.
 //
-// GJS (SpiderMonkey) in GNOME Shell 50 does NOT expose a global `fetch`,
+// GJS (SpiderMonkey) in GNOME Shell 50+ does NOT expose a global `fetch`,
 // so runtime uses libsoup 3 (gi://Soup) — see `soup-backend.ts`. Tests
 // inject a fetch-based backend instead.
 
