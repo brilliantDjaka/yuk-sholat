@@ -22,7 +22,52 @@
 
 ## 🛠️ Installation
 
-> This extension is not yet published on [extensions.gnome.org](https://extensions.gnome.org/). Install manually:
+> This extension is not yet published on [extensions.gnome.org](https://extensions.gnome.org/). Install it from a [GitHub Release](https://github.com/brilliantDjaka/yuk-sholat/releases).
+
+### Quick install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/brilliantDjaka/yuk-sholat/main/install.sh | bash
+```
+
+The installer downloads the latest release, installs it for your user (no sudo), and tries to enable it. If GNOME Shell has not picked up the new install or upgrade yet, log out and back in, then run:
+
+```bash
+gnome-extensions enable yuk-sholat@brilliantdjaka.my.id
+```
+
+Prefer to inspect the script first?
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/brilliantDjaka/yuk-sholat/main/install.sh
+less install.sh
+bash install.sh
+```
+
+Pin a specific release or install a local build:
+
+```bash
+bash install.sh --version v2
+bash install.sh --local dist/yuk-sholat@brilliantdjaka.my.id.zip
+```
+
+### Manual (from a release zip)
+
+Download `yuk-sholat@brilliantdjaka.my.id.zip` from [Releases](https://github.com/brilliantDjaka/yuk-sholat/releases), then:
+
+```bash
+gnome-extensions install --force yuk-sholat@brilliantdjaka.my.id.zip
+```
+
+Restart the Shell (log out and back in on Wayland), then enable it:
+
+```bash
+gnome-extensions enable yuk-sholat@brilliantdjaka.my.id
+```
+
+### Configure
+
+Open **GNOME Extensions → Yuk Sholat → Settings**, search for your city, and select it. The top-bar label updates immediately.
 
 ### From source
 
@@ -32,11 +77,14 @@ Requires the build tools in the project's devbox shell (or the same tools on you
 # 1. Enter the reproducible devbox toolchain
 devbox shell
 
-# 2. Bundle TypeScript → dist/, configure meson, compile & install
+# 2. Install Node build/test dependencies (once, or after lockfile changes)
+npm ci
+
+# 3. Bundle TypeScript → dist/, configure meson, compile & install
 #    to ~/.local/share/gnome-shell/extensions/<uuid>/
 devbox run build
 
-# 3. Enable the extension
+# 4. Enable the extension
 gnome-extensions enable yuk-sholat@brilliantdjaka.my.id
 ```
 
@@ -45,16 +93,6 @@ Re-install after code changes (build dir already configured):
 ```bash
 devbox run install
 ```
-
-### Manual (from a release zip)
-
-1. Download / extract the release into `~/.local/share/gnome-shell/extensions/yuk-sholat@brilliantdjaka.my.id/`
-2. Restart the Shell (log out and back in on Wayland)
-3. Enable it: `gnome-extensions enable yuk-sholat@brilliantdjaka.my.id`
-
-### Configure
-
-Open **GNOME Extensions → Yuk Sholat → Settings**, search for your city, and select it. The top-bar label updates immediately.
 
 ## 🏗️ Development
 
@@ -68,15 +106,30 @@ devbox run tsc        # typecheck (no emit)
 devbox run test       # typecheck (prod + test) + unit tests
 devbox run lint       # gjs-lint src/ (best-effort)
 devbox run reload     # disable + enable the extension
+devbox run release    # tests + bundle + dist/<uuid>.zip (+ .sha256)
 ```
+
+### Releasing
+
+Releases are built locally with devbox and published manually — there is no GitHub Actions CI.
+
+1. Update `version` in `metadata.json` (the tag will be `v<version>`).
+2. Run `devbox run release`; it runs tests, bundles, stages the Meson install tree, validates the required files (including `gschemas.compiled`), and writes `dist/yuk-sholat@brilliantdjaka.my.id.zip` plus `.sha256`.
+3. Verify the archive and checksum. Optionally smoke-test it with `bash install.sh --local dist/yuk-sholat@brilliantdjaka.my.id.zip`.
+4. Commit the version bump, create tag `v<version>`, and push them.
+5. Upload the zip and `.sha256` as a GitHub Release (web UI or `gh release create`). Do not leave the release as a draft if the one-line installer should see it.
+
+The full agent checklist lives in [`.agents/skills/release/SKILL.md`](.agents/skills/release/SKILL.md).
 
 ### Project layout
 
 ```
 src/            TypeScript sources
   api/          pure-TS API client (sholat.ts) + libsoup backend (soup-backend.ts)
-dist/           esbuild output (extension.js, prefs.js) — installed by meson
+dist/           esbuild output (extension.js, prefs.js) + release archives
 schemas/        GSettings schema XML + compiled cache
+scripts/        release.sh and make-release-zip.mjs
+install.sh      end-user installer (downloads latest release or --local)
 test/           Node `node:test` suite (unit + integration)
 docs/           API reference & notes
 ```

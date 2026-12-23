@@ -13,6 +13,9 @@ inside it (or have the same tools on PATH).
 ## Build
 
 ```bash
+# 0. Once per checkout (or after package-lock.json changes)
+npm ci
+
 # 1. Bundle TypeScript -> dist/ (esbuild, ESM for GJS)
 devbox run bundle          # or: node bundle.mjs
 
@@ -30,6 +33,9 @@ Compile only (bundle + meson configure + ninja; does NOT install):
 `devbox run build`.
 Install (build dir already configured):
 `devbox run install` (== `ninja -C build && meson install -C build`).
+Build a release archive (runs tests, stages the install tree, writes
+`dist/yuk-sholat@brilliantdjaka.my.id.zip` + `.sha256`):
+`devbox run release`.
 
 > Gotcha: meson caches absolute paths (e.g. the devbox profile `pkg-config`
 > location) in `build/`. If you move the project directory, delete `build/`
@@ -201,6 +207,19 @@ node_modules/.bin/tsc --noEmit -p tsconfig.json --traceResolution \
   disallow async disable() methods”). Keep `disable(): void` synchronous —
   see `src/extension.ts`.
 
+## Release
+
+- There is **no GitHub Actions/CI**. Releases are built locally with
+  `devbox run release` and published manually as GitHub Releases.
+- `scripts/release.sh` runs tests, bundles, stages via Meson with `DESTDIR`,
+  validates required installed files, and calls `scripts/make-release-zip.mjs`
+  (pure Node ZIP writer, no `zip` package needed) to produce
+  `dist/yuk-sholat@brilliantdjaka.my.id.zip` + `.sha256`.
+- `install.sh` downloads the latest release asset (or `--version <tag>` /
+  `--local <zip>`) and installs via `gnome-extensions install --force`.
+- Full release workflow: `.agents/skills/release/SKILL.md`. Never push or
+  publish without explicit user approval.
+
 ## Layout
 
 ```
@@ -226,6 +245,9 @@ test/         Node test runner (unit + integration)
 metadata.json GNOME Shell extension metadata (uuid, shell-version, …)
 meson.build   install rules -> ~/.local/share/gnome-shell/extensions/<uuid>/
 bundle.mjs    esbuild config (bundles src/* -> dist/*)
+install.sh    end-user installer (latest release, --version, or --local)
+scripts/      release.sh (devbox release build) + make-release-zip.mjs
+.agents/skills/release/SKILL.md  general agent release checklist
 ```
 
 ## Tests

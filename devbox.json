@@ -25,6 +25,7 @@
       "build":   "node bundle.mjs && meson setup --reconfigure -Dprefix=$HOME/.local build && ninja -C build",
       "install": "ninja -C build && meson install -C build",
       "reload":  "gnome-extensions disable yuk-sholat@brilliantdjaka.my.id || true; gnome-extensions enable yuk-sholat@brilliantdjaka.my.id",
+      "release": "./scripts/release.sh",
       "tsc":     "tsc --noEmit -p tsconfig.json",
       "tsc:test": "tsc --noEmit -p test/tsconfig.json",
       "test:unit": "node --import ./test/register.mjs --test test/unit/*.test.ts",
