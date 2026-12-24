@@ -1,11 +1,14 @@
 // ESM resolve hook: rewrite `./foo.js` -> `./foo.ts` so Node can load the
-// TypeScript sources directly (Node 26 strips types natively).
+// TypeScript sources directly (Node strips types natively).
 //
-// Only rewrites relative specifiers ending in `.js` — leaves bare specifiers
-// (like `node:test`) and `gi://` (never seen here, but harmless) untouched.
+// Only rewrites relative specifiers from project sources — imports inside
+// node_modules (e.g. adhan's own `./CalculationMethod.js`) must keep pointing
+// at the shipped JavaScript files.
 
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier.endsWith('.js')) {
+  const parent = context.parentURL ?? '';
+  const isRelative = specifier.startsWith('./') || specifier.startsWith('../');
+  if (isRelative && specifier.endsWith('.js') && !parent.includes('/node_modules/')) {
     const candidate = specifier.slice(0, -3) + '.ts';
     return nextResolve(candidate, context);
   }

@@ -45,6 +45,7 @@ required_files=(
   "metadata.json"
   "extension.js"
   "prefs.js"
+  "cities.json"
   "icon.png"
   "schemas/org.gnome.shell.extensions.yuk-sholat.gschema.xml"
   "schemas/gschemas.compiled"

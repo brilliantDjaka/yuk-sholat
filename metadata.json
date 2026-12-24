@@ -1,7 +1,7 @@
 {
   "uuid": "yuk-sholat@brilliantdjaka.my.id",
   "name": "Yuk Sholat",
-  "description": "Prayer times (jadwal sholat) indicator for GNOME Shell, powered by the myquran.com API.",
+  "description": "Offline prayer times (jadwal sholat) indicator for GNOME Shell with worldwide city selection.",
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "url": "https://github.com/brilliantDjaka/yuk-sholat",
   "icon": "icon.png",

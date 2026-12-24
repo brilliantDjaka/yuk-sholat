@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Project: **yuk-sholat** — GNOME Shell extension (TypeScript, GNOME 45+).
+Project: **yuk-sholat** — GNOME Shell extension (TypeScript, GNOME 45+), fully offline prayer times powered by **adhan-js** with a bundled GeoNames city dataset.
 Extension UUID: `yuk-sholat@brilliantdjaka.my.id`
 
 ## Tooling
@@ -36,6 +36,11 @@ Install (build dir already configured):
 Build a release archive (runs tests, stages the install tree, writes
 `dist/yuk-sholat@brilliantdjaka.my.id.zip` + `.sha256`):
 `devbox run release`.
+
+`meson.build` installs `dist/extension.js`, `dist/prefs.js`, and
+`src/data/cities.json` (renamed to `cities.json`) into the extension directory.
+The extension process reads only GSettings; prefs reads `cities.json` from its
+own extension directory (`this.path`).
 
 > Gotcha: meson caches absolute paths (e.g. the devbox profile `pkg-config`
 > location) in `build/`. If you move the project directory, delete `build/`
@@ -145,54 +150,67 @@ in sync across `metadata.json`, `meson.build`, and any reload scripts.
 - `GLib.timeout_add_seconds` is **not** wall-clock: after a suspend the
   callback fires late on resume. Prayer-time notifications therefore skip
   events that fire more than 30 s past their target time (see
-  `_updateNotifications` in `src/extension.ts`).
+  `src/notifications.ts`).
+- Location/method settings are in **GSettings** (`country-code`, `location-id`,
+  `location-name`, `latitude`, `longitude`, `timezone`, `calc-method`,
+  `madhab`). The old myquran `city-id` / `city-name` keys were removed so
+  existing installs reset to "No city selected".
 
-## HTTP / `fetch` gotcha
+## Offline calculation / adhan-js gotchas
 
 GJS (SpiderMonkey) in GNOME Shell 50+ (including 51) does **NOT** expose a
-global `fetch` (nor `XMLHttpRequest`). Any code that calls `fetch()` will throw
-`fetch is not defined` at runtime — both in the extension process
-(gnome-shell) and in the preferences process (a separate `gjs` instance).
-There is a stale comment in older revisions claiming GJS ships WHATWG Fetch;
-that is wrong.
+global `fetch` (nor `XMLHttpRequest`). This extension is intentionally
+**offline-only** and never performs HTTP requests — do not add network calls
+or libsoup back.
 
-Use **libsoup 3** for HTTP instead:
+- `adhan` (^4.4.6) is pure ESM JS with bundled TypeScript declarations; esbuild
+  bundles it into `dist/extension.js`. No `gi://` imports in
+  `src/calculation.ts`, `src/methods.ts`, `src/cities.ts`, `src/timezone.ts`,
+  `src/prayer.ts` so tests run under Node.
+- adhan 4.4.6 returns absolute `Date` instants (UTC based). It reads the
+  **local** year/month/day from the supplied `Date`; construct it at noon
+  (`new Date(y, m - 1, d, 12)`) so DST edge cases don't shift the day. Process
+  timezone does not affect the returned instants (verified in tests).
+- 4.4.6's `Coordinates` constructor takes only `(lat, lon)` — the third
+  `utcOffset` argument in the develop README is **not** in 4.4.6. `PrayerTimes`
+  also has no `isValid` property in 4.4.6; validate every `Date` with
+  `Number.isFinite(date.getTime())` and return `null` for invalid days.
+- 4.4.6 defaults `polarCircleResolution` to `Unresolved`; we set
+  `PolarCircleResolution.AqrabBalad`. `highLatitudeRule` defaults to
+  `MiddleOfTheNight`; we set `HighLatitudeRule.recommended(coordinates)` except
+  for Moonsighting Committee.
+- Kemenag (Indonesia) uses a custom preset following the upstream adhan-js
+  proposal (issue #263 / adhan-swift PR #106) because it is not yet a released
+  adhan preset: Fajr 20°, Isha 18°, `maghribAngle = 1`, `Rounding.Up`,
+  adjustments `{ fajr: 2, sunrise: -4, dhuhr: 3, asr: 2, maghrib: 2, isha: 2 }`.
+  `CalculationParameters` supports the 5th constructor argument in 4.4.6.
+- Dhuha is computed as solar altitude **+4.5°** by running adhan again with
+  `fajrAngle = -4.5` (pre-transit altitude), using the same rounding and an
+  extra +2 min ihtiyat for Kemenag. Verified against Kemenag/myquran tables:
+  Jakarta sunrise 05:34 → Dhuha 06:03. Imsak = Fajr − 10 min.
+- Times are stored as absolute unix seconds; wall-clock `HH:MM` is formatted
+  with `Intl.DateTimeFormat` in the selected city's IANA timezone
+  (`src/timezone.ts`). GJS ships Intl with timezone support (verified).
 
-```ts
-import Soup from 'gi://Soup';
-import GLib from 'gi://GLib';
-import Gio from 'gi://Gio';
+## City data (GeoNames)
 
-const session = new Soup.Session();
-const msg = Soup.Message.new('GET', url);
-const bytes = await new Promise<GLib.Bytes>((resolve, reject) => {
-  session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, null, (_s, res) => {
-    try { resolve(session.send_and_read_finish(res)); }
-    catch (e) { reject(e); }
-  });
-});
-const text = new TextDecoder().decode(bytes.get_data() ?? new Uint8Array());
-```
-
-`gi://Soup` resolves at runtime because gnome-shell links against libsoup 3
-(typelib shipped with the gnome-shell derivation). For type-checking, install
-`@girs/soup-3.0` and import its ambient module in `globals.d.ts`:
-
-```ts
-import '@girs/soup-3.0/ambient';   // declares `gi://Soup` and `gi://Soup?version=3.0`
-```
-
-Note: every `@girs/*` package exposes its ambient declarations at
-`<pkg>/ambient` — e.g. `@girs/st-51/ambient`, `@girs/clutter-51/ambient`,
-`@girs/gtk-4.0/ambient`. Specifiers like `@girs/st-51/st-51-ambient` are not
-in `exports`; TypeScript **silently** fails to resolve them, and because
-`globals.d.ts` is a `.d.ts`, `skipLibCheck` hides the resulting error. Verify
-with:
-
-```bash
-node_modules/.bin/tsc --noEmit -p tsconfig.json --traceResolution \
-  | grep "@girs.*was not resolved"   # expect no output
-```
+- `src/data/cities.json` is generated from GeoNames **cities5000** (~70k cities,
+  245 countries, 371 timezones; 3.6 MB minified, ~1.3 MB gzipped) by
+  `node scripts/generate-cities.mjs` (`npm run generate:cities`). Do not edit
+  it by hand.
+- License: GeoNames data is **CC BY 4.0** — keep attribution in README,
+  `src/data/README.md`, and prefs Location group description.
+- Data shape: `{ source, generated, timezones: string[], countries: [code,
+  nameEn, nameId, regionsObj, [gid, name, lat, lon, tzIndex, admin1Code,
+  asciiName?][]] }`. Rows are pre-sorted by population descending.
+- **Do not import `cities.json` from a `.ts` file.** TypeScript `resolveJsonModule`
+  would try to infer the huge JSON literal and slow/fail typechecking, and
+  bundling it would bloat `prefs.js`. `prefs.ts` reads it at runtime via
+  `GLib.file_get_contents(GLib.build_filenamev([this.path, 'cities.json']))`
+  and passes the text to `parseCityDataset()`. It is installed by Meson and
+  included in the release archive validation.
+- The extension process never loads city data; it only reads the saved
+  coordinates/timezone from GSettings.
 
 ## Typing gotchas (`@girs/*`)
 
@@ -203,8 +221,15 @@ node_modules/.bin/tsc --noEmit -p tsconfig.json --traceResolution \
   `clutter-51`, `mtk-51`, `meta-51`, `shell-51`. Bumping it alone (without
   bumping the rest, and without updating `globals.d.ts` to the `-51` package
   names) leaves the old ambients in place.
-- GNOME Shell 51 **rejects an `async disable()`** in extensions (“explicitly
-  disallow async disable() methods”). Keep `disable(): void` synchronous —
+- Every `@girs/*` package exposes its ambient declarations at
+  `<pkg>/ambient` — e.g. `@girs/st-51/ambient`, `@girs/gtk-4.0/ambient`.
+  Specifiers like `@girs/st-51/st-51-ambient` are not in `exports`; TypeScript
+  **silently** fails to resolve them, and because `globals.d.ts` is a `.d.ts`,
+  `skipLibCheck` hides the resulting error.
+- `@girs/soup-3.0` was removed from dependencies and `globals.d.ts`; the
+  extension no longer uses libsoup.
+- GNOME Shell 51 **rejects an `async disable()`** in extensions ("explicitly
+  disallow async disable() methods"). Keep `disable(): void` synchronous —
   see `src/extension.ts`.
 
 ## Release
@@ -212,7 +237,8 @@ node_modules/.bin/tsc --noEmit -p tsconfig.json --traceResolution \
 - There is **no GitHub Actions/CI**. Releases are built locally with
   `devbox run release` and published manually as GitHub Releases.
 - `scripts/release.sh` runs tests, bundles, stages via Meson with `DESTDIR`,
-  validates required installed files, and calls `scripts/make-release-zip.mjs`
+  validates required installed files (including `cities.json` and
+  `schemas/gschemas.compiled`), and calls `scripts/make-release-zip.mjs`
   (pure Node ZIP writer, no `zip` package needed) to produce
   `dist/yuk-sholat@brilliantdjaka.my.id.zip` + `.sha256`.
 - `install.sh` downloads the latest release asset (or `--version <tag>` /
@@ -224,78 +250,77 @@ node_modules/.bin/tsc --noEmit -p tsconfig.json --traceResolution \
 
 ```
 src/          TypeScript sources
-  extension.ts  shell-process entry point (kept small; indicator + lifecycle)
-  prefs.ts      preferences-process entry point (Adw UI + city search)
-  common.ts     shared pure helpers (panel position, notify-minutes bounds)
-  prayer.ts     pure prayer math (parseMoments/computeNextPrayer, no GI)
+  extension.ts  shell-process entry point (indicator + countdown + menu)
+  prefs.ts      preferences-process entry point (Country -> City picker + settings)
+  calculation.ts  offline adhan-js calculation + Kemenag/Malaysia presets + Dhuha
+  methods.ts    method/madhab metadata + country defaults (pure)
+  cities.ts     cities.json parsing/search (pure)
+  timezone.ts   Intl timezone/date helpers (pure)
+  prayer.ts     momentsForDay + computeNextPrayer (pure)
   i18n.ts       locale catalogs + formatting
   notifications.ts  PrayerNotifications (owns the notification timeout)
-  api/        sholat.ts (pure-TS client, no GI imports) + soup-backend.ts (libsoup)
-  locales/    en.json / id.json
+  common.ts     shared pure helpers
+  data/         cities.json + README (GeoNames cities5000, CC BY 4.0)
+  locales/      en.json / id.json
 dist/         esbuild output (extension.js, prefs.js) — installed by meson
 schemas/      GSettings schema XML and compiled gschemas.compiled
-build/        meson build dir ( Ninja )
-test/         Node test runner (unit + integration)
-  lib/        test-only HTTP backends (MockHttpBackend, FetchHttpBackend)
-  unit/       isolated unit tests (no network)
-  integration/ live API tests (skipped when offline)
+build/        meson build dir (Ninja)
+test/         Node test runner (unit tests)
+  unit/       isolated unit tests (no network, no GJS)
+  register.mjs  ESM loader hook (.js -> .ts) for importing src from tests
+  loader.mjs    resolve hook used by register.mjs
   tsconfig.json  separate tsconfig including @types/node
-  register.mjs   ESM loader hook (.js -> .ts) for importing src from tests
-  loader.mjs     resolve hook used by register.mjs
 metadata.json GNOME Shell extension metadata (uuid, shell-version, …)
 meson.build   install rules -> ~/.local/share/gnome-shell/extensions/<uuid>/
-bundle.mjs    esbuild config (bundles src/* -> dist/*)
+bundle.mjs    esbuild config (bundles src/* -> dist/*, ESM for GJS)
 install.sh    end-user installer (latest release, --version, or --local)
-scripts/      release.sh (devbox release build) + make-release-zip.mjs
+scripts/      release.sh + make-release-zip.mjs + generate-cities.mjs
+docs/         calculation.md + codebase-explainer.html
 .agents/skills/release/SKILL.md  general agent release checklist
 ```
 
 ## Tests
 
 The project has a Node-based test suite (no test framework dependency — uses
-Node 26's built-in `node:test` runner with native TypeScript type-stripping).
+Node's built-in `node:test` runner with native TypeScript type-stripping).
 
 ```bash
-devbox run test             # typecheck (prod + test) + unit tests
-devbox run test:unit        # isolated unit tests only (no network)
-devbox run test:integration # live API tests (auto-skip when offline)
-npm run test               # same as `devbox run test`
+devbox run test         # typecheck (prod + test) + unit tests
+devbox run test:unit    # isolated unit tests only (no network)
+npm run test            # same as devbox run test
 ```
-
-Integration tests can be force-skipped: `YUK_SHOLAT_INTEGRATION=0 devbox run test:integration`.
 
 ### When to run / update tests
 
 - **After any edit to `src/`**, run `devbox run test` (typecheck + unit tests)
   before considering the task done. If `devbox run build` is also relevant,
   run it too.
-- **When you change `src/api/sholat.ts`** (signatures, URL building, error
-  handling, response shapes), **update the tests to match** — add or adjust
-  cases in `test/unit/sholat-client.test.ts` so the new behaviour is covered.
-  Do not leave the test suite describing old behaviour.
-- **When you change `src/prayer.ts`** (moment parsing, next-prayer
-  selection), update `test/unit/prayer.test.ts` to match the new behaviour.
-- **When you add a new `SholatClient` method or change a response shape**,
-  add a unit test for it (URL + happy path + at least one error path) and,
-  if it hits a new endpoint, an integration test in
-  `test/integration/sholat-api.test.ts`.
+- **When you change `src/calculation.ts` or `src/methods.ts`** (presets,
+  country mappings, adjustments, madhab), update
+  `test/unit/calculation.test.ts` and/or `test/unit/methods.test.ts`.
+- **When you change `src/cities.ts` or regenerate data**, update
+  `test/unit/cities.test.ts`.
+- **When you change `src/prayer.ts` or `src/timezone.ts`**, update
+  `test/unit/prayer.test.ts` / `test/unit/timezone.test.ts`.
+- **When you change `src/i18n.ts` or locale JSON**, update
+  `test/unit/i18n.test.ts`.
 - If a test fails after an intentional behaviour change, fix the test to
   match the new intended behaviour — do not delete it.
 
 ### How it works (gotcha)
 
-`src/api/sholat.ts` is **pure TypeScript** (no `gi://` imports) so Node can
-load it directly. The libsoup HTTP backend lives in `src/api/soup-backend.ts`
-and is imported only by `extension.ts` / `prefs.ts` at runtime. `SholatClient`
-takes an injectable `HttpBackend`; tests pass `MockHttpBackend` (unit) or
-`FetchHttpBackend` (integration, uses Node's global `fetch`).
+Pure modules (`calculation.ts`, `methods.ts`, `cities.ts`, `timezone.ts`,
+`prayer.ts`, `i18n.ts`, `common.ts`) have no `gi://` imports so Node can load
+them directly. `calculation.ts` imports `adhan` from `node_modules`; **the ESM
+loader hook (`test/loader.mjs`) must only rewrite relative `.js` → `.ts`
+specifiers whose parent URL is NOT inside `/node_modules/`** — otherwise it
+rewrites adhan's own internal `./CalculationMethod.js` imports to `.ts` and
+breaks tests. Keep that guard.
 
-Tests import sources via `.js` specifiers (e.g. `../../src/api/sholat.js`) to
-match `NodeNext` moduleResolution. `test/register.mjs` registers an ESM
-resolve hook (`test/loader.mjs`) that rewrites `.js` -> `.ts` so Node can load
-the TypeScript files. Node 26 emits a `DEP0205` deprecation warning for
-`module.register()`; this is benign (`module.registerHooks()` is not yet
-available in this Node version).
+Tests import sources via `.js` specifiers (e.g. `../../src/calculation.js`) to
+match `NodeNext` moduleResolution. `test/register.mjs` registers
+`test/loader.mjs`; Node emits a benign `DEP0205` deprecation warning for
+`module.register()`.
 
 ## Lint / typecheck commands to run after edits
 
@@ -303,7 +328,7 @@ available in this Node version).
 - `npm run typecheck:test` (or `devbox run tsc:test`) — typecheck the test suite.
 - `devbox run lint`    — `gjs-lint src/` (best-effort; may not be installed).
 - `devbox run build`   — bundle + meson configure + ninja (catches build errors).
-- `devbox run test`    — typecheck + unit tests (run after edits to `src/api/`).
+- `devbox run test`    — typecheck + unit tests (run after edits to `src/`).
 
 ## Self-correction
 
@@ -330,16 +355,11 @@ tone/formatting.
 
 ## Security
 
-This project has undergone a security review (see `SECURITY-REVIEW-REPORT.md`).
-Key findings:
+This project is fully offline: no API keys, no network requests, no HTTP
+client. When adding new features:
 
-- **Minimal dependency footprint** — only devDependencies (esbuild, typescript, @girs/*)
-- **No secrets or credentials** in source code
-- **Proper input encoding** — all user input encoded with `encodeURIComponent()`
-- **No vulnerable patterns** — no injection, XSS, or SSRF vulnerabilities
-
-When adding new features:
-- Keep dependencies minimal
-- Validate and encode all user input
-- Never hardcode secrets or API keys
-- Run security reviews periodically
+- Keep dependencies minimal (currently only `adhan` at runtime, bundled at
+  build time; everything else is devDependencies).
+- Validate and encode all user input.
+- Never hardcode secrets or API keys.
+- Run security reviews periodically.

@@ -18,10 +18,13 @@
   },
   "include": [
     "**/*.ts",
-    "../src/api/sholat.ts",
+    "../src/calculation.ts",
+    "../src/cities.ts",
     "../src/common.ts",
     "../src/i18n.ts",
+    "../src/methods.ts",
     "../src/prayer.ts",
+    "../src/timezone.ts",
     "../globals.d.ts"
   ],
   "exclude": ["node_modules", "../build", "../dist"]

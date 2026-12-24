@@ -1,15 +1,45 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.yuk-sholat" path="/org/gnome/shell/extensions/yuk-sholat/">
-    <key name="city-id" type="s">
+    <key name="country-code" type="s">
+      <default>''</default>
+      <summary>Selected country code</summary>
+      <description>ISO 3166-1 alpha-2 code of the selected country.</description>
+    </key>
+    <key name="location-id" type="s">
       <default>''</default>
       <summary>Selected city ID</summary>
-      <description>The myquran.com city ID used to fetch prayer times.</description>
+      <description>GeoNames ID of the selected city in the bundled city dataset.</description>
     </key>
-    <key name="city-name" type="s">
+    <key name="location-name" type="s">
       <default>''</default>
       <summary>Selected city name</summary>
       <description>Human-readable name of the selected city.</description>
+    </key>
+    <key name="latitude" type="d">
+      <default>0.0</default>
+      <summary>Selected city latitude</summary>
+      <description>WGS84 latitude in decimal degrees for prayer-time calculation.</description>
+    </key>
+    <key name="longitude" type="d">
+      <default>0.0</default>
+      <summary>Selected city longitude</summary>
+      <description>WGS84 longitude in decimal degrees for prayer-time calculation.</description>
+    </key>
+    <key name="timezone" type="s">
+      <default>''</default>
+      <summary>Selected city timezone</summary>
+      <description>IANA timezone identifier of the selected city, e.g. Asia/Jakarta.</description>
+    </key>
+    <key name="calc-method" type="s">
+      <default>'auto'</default>
+      <summary>Calculation method</summary>
+      <description>Prayer-time calculation method: 'auto' (by country) or a method preset ID.</description>
+    </key>
+    <key name="madhab" type="s">
+      <default>'auto'</default>
+      <summary>Madhab for Asr</summary>
+      <description>Asr madhab: 'auto' (by country), 'shafi', or 'hanafi'.</description>
     </key>
     <key name="language" type="s">
       <default>'en'</default>

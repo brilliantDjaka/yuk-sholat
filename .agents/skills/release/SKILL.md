@@ -40,8 +40,8 @@ or upload assets unless the maintainer explicitly asks for that action.
 
 4. **Verify the artifacts.**
    - Confirm the archive has files at its root (no wrapping directory), including
-     `metadata.json`, `extension.js`, `prefs.js`, icons, the schema XML, and
-     `schemas/gschemas.compiled`.
+     `metadata.json`, `extension.js`, `prefs.js`, `cities.json`, icons, the
+     schema XML, and `schemas/gschemas.compiled`.
    - Verify the checksum file matches the archive (`sha256sum -c` from `dist/`).
    - If a GNOME session is available, smoke-test the artifact with:
      `bash install.sh --local "dist/<uuid>.zip"`.

@@ -29,8 +29,8 @@
       "tsc":     "tsc --noEmit -p tsconfig.json",
       "tsc:test": "tsc --noEmit -p test/tsconfig.json",
       "test:unit": "node --import ./test/register.mjs --test test/unit/*.test.ts",
-      "test:integration": "node --import ./test/register.mjs --test test/integration/*.test.ts",
       "test": "npm run typecheck && npm run typecheck:test && npm run test:unit",
+      "generate:cities": "node scripts/generate-cities.mjs",
       "lint":    "gjs-lint src/ || true"
     }
   }

@@ -20,9 +20,9 @@ import '@girs/adw-1/ambient';
 import '@girs/gio-2.0/ambient';
 import '@girs/glib-2.0/ambient';
 import '@girs/gobject-2.0/ambient';
-import '@girs/soup-3.0/ambient';
 
 // NOTE: GJS (SpiderMonkey) in GNOME Shell 50+ (including 51) does NOT expose a
-// global `fetch`. Use libsoup 3 (gi://Soup?version=3.0) for HTTP instead.
+// global `fetch`. This extension is fully offline (adhan-js + bundled GeoNames
+// city data), so it does not make HTTP requests at all.
 
 export {};

@@ -47,3 +47,10 @@ install_data(
   'dist/prefs.js',
   install_dir: extensiondir,
 )
+
+# Bundled GeoNames cities5000 index, read by prefs.js when choosing a city.
+install_data(
+  'src/data/cities.json',
+  rename: 'cities.json',
+  install_dir: extensiondir,
+)

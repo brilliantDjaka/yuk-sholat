@@ -138,7 +138,7 @@ if [[ "$enabled" -eq 1 ]]; then
 
 Yuk Sholat is installed and enabled.
 
-Open Extensions -> Yuk Sholat -> Preferences to choose your city.
+Open Extensions -> Yuk Sholat -> Preferences to choose your country and city.
 If this was an upgrade and the change is not visible, log out and back in.
 EOF
 else
@@ -150,7 +150,7 @@ This is normal for a new install or an upgrade on Wayland.
 Log out and log back in, then run:
   gnome-extensions enable ${UUID}
 
-Then open Extensions -> Yuk Sholat -> Preferences to choose your city.
+Then open Extensions -> Yuk Sholat -> Preferences to choose your country and city.
 Check the status with:
   gnome-extensions info ${UUID}
 EOF
